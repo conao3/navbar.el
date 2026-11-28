@@ -1,11 +1,14 @@
-#+title: navbar.el
 #+author: conao3
 
-[[https://github.com/conao3/navbar.el][https://raw.githubusercontent.com/conao3/files/master/blob/headers/png/navbar.el.png]]
+#+html: <p align="center"><img src="docs/assets/banner.png" alt="navbar.el: Navigation bar for Emacs" width="880"></p>
 
-[[https://github.com/conao3/navbar.el/blob/master/LICENSE][https://img.shields.io/github/license/conao3/navbar.el.svg?style=flat-square]]
-[[https://github.com/conao3/navbar.el/releases][https://img.shields.io/github/tag/conao3/navbar.el.svg?style=flat-square]]
-[[https://melpa.org/#/navbar][https://melpa.org/packages/navbar-badge.svg]]
+#+html: <p align="center"><strong>Navigation bar for Emacs</strong></p>
+
+#+html: <p align="center"><a href="https://elispore.conao3.com/?q=repo:conao3/navbar.el"><img src="https://img.shields.io/static/v1?label=elispore&message=navbar.el&color=c96442" alt="Elispore"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/navbar.el" alt="License"></a> <a href="navbar.el"><img src="https://img.shields.io/badge/Emacs-24.4%2B-7F5AB6" alt="Emacs 24.4+"></a> <a href="https://github.com/conao3/navbar.el/stargazers"><img src="https://img.shields.io/github/stars/conao3/navbar.el?style=flat" alt="GitHub stars"></a></p>
+
+#+html: <p align="center"><a href="#installation">Installation</a> | <a href="#usage">Usage</a> | <a href="#license">License</a></p>
+
+#+html: <h1>navbar.el</h1>
 
 A navigation bar for Emacs, inspired by [[http://getbootstrap.com/][Bootstrap's]] navbar component.
 
