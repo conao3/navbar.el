@@ -6,21 +6,21 @@
 ;; Keywords: convenience
 
 ;; This program is free software: you can redistribute it and/or modify
-;; it under the terms of the Affero GNU General Public License as
+;; it under the terms of the GNU General Public License as
 ;; published by the Free Software Foundation, either version 3 of the
 ;; License, or (at your option) any later version.
 
 ;; This program is distributed in the hope that it will be useful, but
 ;; WITHOUT ANY WARRANTY; without even the implied warranty of
 ;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-;; See the Affero GNU General Public License for more details.
+;; See the GNU General Public License for more details.
 
-;; You should have received a copy of the Affero GNU General Public License
+;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see  <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
 
-;; navbar items
+;; Built-in and optional navbar items.
 
 ;;; Code:
 
@@ -56,8 +56,10 @@
 ;; instead of the mode line.
 
 ;; time.el; Emacs attached Elisp package
-(defvar display-time-string)
-(declare-function display-time-update "time")
+(require 'time)
+
+(defvar navbar-item-time--mode-string-position nil
+  "Original position of the time entry removed from `global-mode-string'.")
 
 (defface navbar-item-time
   '((t :inherit navbar-item))
@@ -65,22 +67,35 @@
   :group 'navbar)
 
 (defun navbar-item-time-get ()
-  (and display-time-string
-       (list (substring-no-properties display-time-string)
-	     :padding navbar-item-padding
-	     :propertize '(face navbar-item-time))))
+  (when (and (stringp display-time-string) (> (length display-time-string) 0))
+    (list (substring-no-properties display-time-string)
+          :padding navbar-item-padding
+          :propertize '(face navbar-item-time))))
 
 (defun navbar-item-time-on ()
-  (setq global-mode-string
-	(delq 'display-time-string global-mode-string))
-  (add-hook 'display-time-hook #'navbar-item-time-update)
+  (unless (memq #'navbar-item-time-update display-time-hook)
+    (setq navbar-item-time--mode-string-position
+          (cl-position 'display-time-string global-mode-string))
+    (when navbar-item-time--mode-string-position
+      (setq global-mode-string (remq 'display-time-string global-mode-string)))
+    (add-hook 'display-time-hook #'navbar-item-time-update))
   (display-time-update))
 
 (defun navbar-item-time-off ()
-  (navbar-item-time-update)
-  (remove-hook 'display-time-hook #'navbar-item-time-update))
+  (remove-hook 'display-time-hook #'navbar-item-time-update)
+  (when (and navbar-item-time--mode-string-position
+             (not (memq 'display-time-string global-mode-string)))
+    (let ((index (min navbar-item-time--mode-string-position
+                      (length global-mode-string))))
+      (setq global-mode-string
+            (append (cl-subseq global-mode-string 0 index)
+                    (list 'display-time-string)
+                    (nthcdr index global-mode-string)))))
+  (setq navbar-item-time--mode-string-position nil)
+  (force-mode-line-update t)
+  (navbar-item-time-update))
 
-;;;###autoload (autoload 'navbar-item-time "navbar-item-time")
+;;;###autoload (autoload 'navbar-item-time "navbar-item")
 (navbar-define-item navbar-item-time
   "Navbar item for `display-time-mode' support."
   :get #'navbar-item-time-get
@@ -101,35 +116,42 @@
   :group 'navbar)
 
 (defvar navbar-item-mew-biff-function-original nil)
+(defvar navbar-item-mew--installed nil)
 
 (defun navbar-item-mew-biff-function (n)
-  (funcall navbar-item-mew-biff-function-original n)
+  (when (functionp navbar-item-mew-biff-function-original)
+    (funcall navbar-item-mew-biff-function-original n))
   (navbar-item-mew-update))
 
 (defun navbar-item-mew-get ()
-  (and mew-biff-string
+  (and (boundp 'mew-biff-string) mew-biff-string
        (list mew-biff-string
 	     :padding-left navbar-item-padding
 	     :propertize '(face navbar-item-mew))))
 
 (defun navbar-item-mew-delete-mode-string ()
-  (setq global-mode-string
-	(assq-delete-all 'mew-biff-string global-mode-string)))
+  (setq global-mode-string (remq 'mew-biff-string global-mode-string)))
 
 (defun navbar-item-mew-on ()
-  (setq navbar-item-mew-biff-function-original mew-biff-function)
-  (setq mew-biff-function #'navbar-item-mew-biff-function)
+  (unless navbar-item-mew--installed
+    (setq navbar-item-mew-biff-function-original mew-biff-function
+          mew-biff-function #'navbar-item-mew-biff-function
+          navbar-item-mew--installed t))
   (add-hook 'mew-status-update-hook #'navbar-item-mew-delete-mode-string)
   (add-hook 'mew-pop-sentinel-hook #'navbar-item-mew-update)
   (add-hook 'mew-imap-sentinel-hook #'navbar-item-mew-update))
 
 (defun navbar-item-mew-off ()
-  (setq mew-biff-function navbar-item-mew-biff-function-original)
+  (when navbar-item-mew--installed
+    (when (eq mew-biff-function #'navbar-item-mew-biff-function)
+      (setq mew-biff-function navbar-item-mew-biff-function-original))
+    (setq navbar-item-mew-biff-function-original nil
+          navbar-item-mew--installed nil))
   (remove-hook 'mew-status-update-hook #'navbar-item-mew-delete-mode-string)
   (remove-hook 'mew-pop-sentinel-hook #'navbar-item-mew-update)
   (remove-hook 'mew-imap-sentinel-hook #'navbar-item-mew-update))
 
-;;;###autoload (autoload 'navbar-item-mew "navbar-item-mew")
+;;;###autoload (autoload 'navbar-item-mew "navbar-item")
 (navbar-define-item navbar-item-mew
   "Navbar item for Mew support."
   :enable mew-init-p
@@ -165,7 +187,8 @@
 (declare-function elscreen-get-screen-to-name-alist "elscreen")
 (declare-function elscreen-get-current-screen "elscreen")
 (declare-function elscreen-get-previous-screen "elscreen")
-(declare-function elscreen-tab-display-kill-screen "elscreen")
+(declare-function elscreen-tab-update "elscreen")
+(defvar elscreen-screen-update-hook)
 
 (defcustom navbar-item-elscreen-tab-truncate 16
   "Width to truncate the tab body."
@@ -180,7 +203,7 @@ The following characters are replaced:
 %s:	screen number
 %n:	screen name"
   :type 'string
-  :group 'elscreen)
+  :group 'navbar)
 
 (defface navbar-item-elscreen-tab-previous-screen
   '((t :inherit elscreen-tab-other-screen-face))
@@ -194,13 +217,14 @@ The following characters are replaced:
 	   (point (posn-point position))
 	   (window (posn-window position))
 	   (screen (navbar-property-at point 'navbar-item-elscreen-screen window)))
-      (funcall command screen))))
+      (when (integerp screen)
+        (funcall command screen)))))
 
 (defun navbar-item-elscreen-kill-screen-help (window _object pos)
   (let ((screen (navbar-property-at pos 'navbar-item-elscreen-screen window)))
-    (format
-     "mouse-1: kill screen %d, M-mouse-1: kill screen %d and buffers on it"
-     screen screen)))
+    (when (integerp screen)
+      (format "mouse-1: kill screen %d, M-mouse-1: kill screen %d and buffers on it"
+              screen screen))))
 
 (defvar navbar-item-elscreen-kill-screen-map
   (let ((map (make-sparse-keymap)))
@@ -224,23 +248,25 @@ The following characters are replaced:
 	  (propertize " " 'display '(space :width 0))))
 
 (defun navbar-item-elscreen-get (&optional force)
-  (if (not (and (not (window-minibuffer-p))
-                ;; The order is significant
-                (or (elscreen-screen-modified-p 'navbar-item-elscreen-get)
-                    force)))
-      'unchanged
-    (let ((screen-list (sort (elscreen-get-screen-list) '<))
+  (cond
+   ((not (featurep 'elscreen)) nil)
+   ((or (window-minibuffer-p)
+        ;; Query the change tracker even on a forced refresh.
+        (not (or (elscreen-screen-modified-p 'navbar-item-elscreen-get) force)))
+    'unchanged)
+   (t
+    (let ((screen-list (sort (copy-sequence (elscreen-get-screen-list)) '<))
           (screen-to-name-alist (elscreen-get-screen-to-name-alist))
           (current-screen (elscreen-get-current-screen))
           (previous-screen (elscreen-get-previous-screen))
           deactivate-mark)
       (mapcar
        (lambda (screen)
-         (let* ((screen-name (cdr (assq screen screen-to-name-alist)))
+         (let* ((screen-name (or (cdr (assq screen screen-to-name-alist)) ""))
                 (tab-face (cond
-                           ((= screen current-screen)
+                           ((eql screen current-screen)
                             'elscreen-tab-current-screen-face)
-                           ((= screen previous-screen)
+                           ((eql screen previous-screen)
                             'navbar-item-elscreen-tab-previous-screen)
                            (t
                             'elscreen-tab-other-screen-face)))
@@ -262,33 +288,40 @@ The following characters are replaced:
                  :propertize (list 'face tab-face
                                    'pointer 'hand
                                    'navbar-item-elscreen-screen screen))))
-       screen-list))))
+       screen-list)))))
+
+(defvar navbar-item-elscreen--restore-tab-update nil)
 
 (defun navbar-item-elscreen-on ()
-  (remove-hook 'elscreen-screen-update-hook 'elscreen-tab-update)
-  (add-hook 'elscreen-screen-update-hook #'navbar-item-elscreen-update)
-  ;; When `elscreen-start' is run after `navbar-mode' is enabled,
-  ;; hook functions of `elscreen-screen-update-hook' have already run
-  ;; by `elscreen-make-frame-confs' before adding `navbar-item-elscreen-update'
-  ;; to `elscreen-screen-update-hook' by `navbar-item-elscreen-on',
-  ;; thus it is necessary to run `navbar-item-elscreen-update' here.
-  ;;
-  ;; Moreover, successive call of `navbar-item-elscreen-get' returns `unchanged'
-  ;; because of `elscreen-screen-modified-p', thus it is necessary to
-  ;; get ElScreen tabs forcibly.
-  (navbar-item-elscreen-update 'force))
+  "Move ElScreen's tab updates to navbar if ElScreen is loaded."
+  (when (featurep 'elscreen)
+    (when (and (boundp 'elscreen-screen-update-hook)
+               (memq #'elscreen-tab-update elscreen-screen-update-hook))
+      (setq navbar-item-elscreen--restore-tab-update t)
+      (remove-hook 'elscreen-screen-update-hook #'elscreen-tab-update))
+    (add-hook 'elscreen-screen-update-hook #'navbar-item-elscreen-update)
+    (navbar-item-elscreen-update 'force)))
+
+(defun navbar-item-elscreen--after-load (_file)
+  "Set up ElScreen integration once ElScreen loads."
+  (when (featurep 'elscreen)
+    (remove-hook 'after-load-functions #'navbar-item-elscreen--after-load)
+    (navbar-item-elscreen-on)))
 
 (defun navbar-item-elscreen-off ()
-  (add-hook 'elscreen-screen-update-hook 'elscreen-tab-update)
-  (remove-hook 'elscreen-screen-update-hook #'navbar-item-elscreen-update))
+  "Restore ElScreen's original tab update hook if navbar removed it."
+  (remove-hook 'elscreen-screen-update-hook #'navbar-item-elscreen-update)
+  (when navbar-item-elscreen--restore-tab-update
+    (add-hook 'elscreen-screen-update-hook #'elscreen-tab-update)
+    (setq navbar-item-elscreen--restore-tab-update nil)))
 
-;;;###autoload (autoload 'navbar-item-elscreen "navbar-item-elscreen")
+;;;###autoload (autoload 'navbar-item-elscreen "navbar-item")
 (navbar-define-item navbar-item-elscreen
   "Navbar item for ElScreen support."
-  :enable t
   :get #'navbar-item-elscreen-get
   :initialize #'navbar-item-elscreen-on
-  :deinitialize #'navbar-item-elscreen-off)
+  :deinitialize #'navbar-item-elscreen-off
+  :hooks (list (cons 'after-load-functions #'navbar-item-elscreen--after-load)))
 
 (provide 'navbar-item)
 ;;; navbar-item.el ends here

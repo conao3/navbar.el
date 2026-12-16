@@ -13,16 +13,16 @@
 ;; Package-Requires: ((emacs "24.4"))
 
 ;; This program is free software: you can redistribute it and/or modify
-;; it under the terms of the Affero GNU General Public License as
+;; it under the terms of the GNU General Public License as
 ;; published by the Free Software Foundation, either version 3 of the
 ;; License, or (at your option) any later version.
 
 ;; This program is distributed in the hope that it will be useful, but
 ;; WITHOUT ANY WARRANTY; without even the implied warranty of
 ;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-;; See the Affero GNU General Public License for more details.
+;; See the GNU General Public License for more details.
 
-;; You should have received a copy of the Affero GNU General Public License
+;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see  <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
@@ -38,19 +38,20 @@
 (defconst navbar-version "0.1.0")
 
 (require 'cl-lib)
+(require 'subr-x)
 
 ;;; Customization
 
 (defgroup navbar nil
-  "Navigation bar for Emacs"
+  "Navigation bar for Emacs."
   :group 'environment)
 
-(defvar navbar-init-frg nil)
+(defvar navbar-mode)
 
 (defun navbar-custom-set-item-list (sym val)
   "Set SYM as VAL and call `navbar-sync'."
   (set-default sym val)
-  (when navbar-init-frg
+  (when (bound-and-true-p navbar-mode)
     (navbar-sync)))
 
 (defcustom navbar-item-list nil
@@ -72,14 +73,20 @@ It is necessary to run `navbar-sync' to reflect the change of this."
 
 (defcustom navbar-item-padding
   (propertize " " 'display '(space :width 0.5))
-  "String to usable to pad a navbar item."
+  "String used to pad a navbar item."
   :type 'string
   :group 'navbar)
 
+(defcustom navbar-position 'top
+  "Edge of the frame where the navigation bar appears.
+Run `navbar-sync' after changing this with `setq'."
+  :type '(choice (const :tag "Top" top) (const :tag "Bottom" bottom))
+  :set #'navbar-custom-set-item-list
+  :group 'navbar)
+
 (defcustom navbar-display-function #'navbar-display
-  "Function to display serialized a list of navbar items in a buffer.
-The function is called with two arguments, a list of navbar items and
-a buffer."
+  "Function to display a list of navbar items in a buffer.
+It receives two arguments: the list of navbar items and the buffer."
   :type 'function
   :group 'navbar)
 
@@ -113,12 +120,17 @@ a buffer."
     (delete-window window)))
 
 (defun navbar-property-at (point prop window)
-  (with-selected-window window
-    (get-text-property point prop)))
+  "Return the text property PROP at POINT in WINDOW's buffer.
+Return nil when POINT is not a buffer position or WINDOW is not live."
+  (when (and (window-live-p window) (integer-or-marker-p point))
+    (with-current-buffer (window-buffer window)
+      (when (<= (point-min) point (point-max))
+        (get-text-property point prop)))))
 
 ;;; Features
 
 (defvar navbar-item-alist nil)
+(defvar navbar--installed-item-hooks nil)
 
 (defmacro navbar-define-item (item doc &rest args)
   "Define a navbar item ITEM.
@@ -202,11 +214,14 @@ DOC is a doc string for function ITEM.
 	(setq deinitialize (list :deinitialize mode-off-func))
 	(push (list 'cons `(quote ,mode-off-hook) mode-off-func) mode-hooks))
       (when mode-hooks
-	(setq hooks (list :hooks `(list ,@(nreverse mode-hooks))))))
+        (setq hooks (list :hooks
+                          `(append ,(cadr hooks)
+                                   (list ,@(nreverse mode-hooks)))))))
 
     `(progn
        ,(when getter
 	  `(defun ,item-update (&optional force)
+             ,(format "Update the navbar item `%s', passing through FORCE." item)
 	     (when (navbar-item-update ,key force)
 	       (navbar-update))))
        (defun ,item ()
@@ -224,32 +239,37 @@ DOC is a doc string for function ITEM.
 	     :value))
 
 (defun navbar-item-enabled-p (key)
-  "Return non-nil if KEY's item is enabled."
-  (navbar--item-enabled-p
-   (cdr (assq key navbar-item-alist))))
+  "Return non-nil if KEY names an enabled item."
+  (let ((entry (assq key navbar-item-alist)))
+    (and entry (navbar--item-enabled-p (cdr entry)))))
 
 (defun navbar--item-enabled-p (item)
-  (or (not (plist-member item :enable))
-      (symbol-value (plist-get item :enable))))
+  (if (not (plist-member item :enable))
+      t
+    (let ((flag (plist-get item :enable)))
+      (and (symbolp flag) (boundp flag) (symbol-value flag)))))
 
 (defun navbar-item-update (key &optional force)
-  "Update KEY's value by running the value of :get property if available.
-If optional FORCE argument is non-nil, it is passed to :get function.
-
-Return non-nil if the item has :get property and the return value of
-the :get function is neither symbol `unchanged' nor existing value."
-  (let* ((item (cdr (assq key navbar-item-alist)))
-	 (getter (plist-get item :get))
-	 old-value new-value)
+  "Update KEY's value by calling its :get function if it has one.
+Pass optional non-nil FORCE through to the getter.  Return non-nil if
+the value changed.  A getter can return `unchanged' to keep the previous
+value.  If a getter signals an error, warn and keep its previous value."
+  (let* ((entry (assq key navbar-item-alist))
+         (item (cdr entry))
+         (getter (plist-get item :get)))
     (when getter
-      (setq old-value (plist-get item :value))
-      (setq new-value (and (navbar--item-enabled-p item)
-			   (if force
-			       (funcall getter force)
-			     (funcall getter))))
-      (unless (or (eq new-value 'unchanged)
-		  (equal-including-properties new-value old-value))
-	(plist-put item :value new-value)))))
+      (condition-case err
+          (let ((value (when (navbar--item-enabled-p item)
+                         (if force (funcall getter force) (funcall getter)))))
+            (unless (or (eq value 'unchanged)
+                        (equal-including-properties value (plist-get item :value)))
+              (setcdr entry (plist-put item :value value))
+              t))
+        (error
+         (display-warning 'navbar
+                          (format "Cannot update %S: %s" key
+                                  (error-message-string err)))
+         nil)))))
 
 (defun navbar--item-propertize (value &rest properties)
   (let ((plist properties)
@@ -298,110 +318,140 @@ they are concatenated with `navbar-item-separator'."
 	     item))))
 
 (defun navbar--serialize (item-list)
-  "Convert ITEM-LIST to a list of item values.
-An item value is converted to a string if possible.
-
-The continuous elements of strings are concatenated with
-`navbar-item-separator'.
-Disabled items are ignored."
-  (let (result value)
+  "Convert ITEM-LIST to strings and layout markers, skipping hidden items."
+  (let (result)
     (dolist (item item-list (nreverse result))
       (when (navbar--item-enabled-p item)
-	(setq value (navbar--item-serialize item))
-	(if (and (stringp value) (stringp (car result)))
-	    (cl-callf concat (car result) navbar-item-separator value)
-	  (push value result))))))
+        (let ((value (navbar--item-serialize item)))
+          (cond
+           ((eq value 'glue) (push value result))
+           ((and (stringp value) (> (length value) 0))
+            (if (stringp (car result))
+                (setcar result (concat (car result) navbar-item-separator value))
+              (push value result)))))))))
 
-(defun navbar--expand-glues (values strings window)
-  (let* ((max-width (window-body-width window t))
-	 (line-width (with-temp-buffer
-		       (let (deactivate-mark)
-			 (insert (apply #'concat strings)))
-		       (save-window-excursion
-			 (set-window-buffer window (current-buffer))
-			 ;; Default X-LIMIT seems to return (1- max-width)
-			 ;; if the fringe width is 0 and the text width is
-			 ;; larger than max-width.
-			 (car (window-text-pixel-size window nil nil
-						      (1+ max-width)))))))
-    (if (>= line-width max-width)
-	strings
-      (let* ((space (- max-width line-width))
-	     (num-glues (cl-loop for value in values
-				 count (eq value 'glue)))
-	     (q (/ space num-glues))
-	     (r (% space num-glues))
-	     glues)
-	(setq glues (make-list num-glues q))
-	(cl-incf (car glues) r)
-	(mapcar (lambda (value)
-		  (if (eq value 'glue)
-		      (propertize " " 'display `(space :width (,(pop glues))))
-		    value))
-		values)))))
+(defun navbar--expand-glues (values window)
+  "Distribute unused width in WINDOW among the glue markers in VALUES.
+When WINDOW is nil or there is no space left, drop the markers."
+  (let* ((strings (cl-remove-if-not #'stringp values))
+         (count (cl-count 'glue values)))
+    (if (or (zerop count) (not (window-live-p window)))
+        strings
+      (let* ((frame (window-frame window))
+             (graphic (display-graphic-p frame))
+             (text (apply #'concat strings))
+             (width (if graphic
+                        (if (fboundp 'string-pixel-width)
+                            (with-selected-frame frame (string-pixel-width text))
+                          (* (string-width text) (frame-char-width frame)))
+                      (string-width text)))
+             (space (- (window-body-width window graphic) width)))
+        (if (<= space 0)
+            strings
+          (let ((each (/ space count))
+                (extra (% space count)))
+            (mapcar
+             (lambda (value)
+               (if (eq value 'glue)
+                   (let ((size (+ each (if (> extra 0) 1 0))))
+                     (setq extra (1- extra))
+                     (if (and graphic (> size 0))
+                         (propertize " " 'display `(space :width (,size)))
+                       (make-string size ?\s)))
+                 value))
+             values)))))))
 
 (defun navbar-display (item-list buffer)
   "Display serialized ITEM-LIST in BUFFER."
   (let* ((values (navbar--serialize item-list))
-	 (strings (cl-loop for value in values
-			   when (stringp value)
-			   collect value)))
-    (unless (equal values strings)
-      (setq strings (navbar--expand-glues
-		     values strings (get-buffer-window buffer))))
+         (window (get-buffer-window buffer t))
+         (text (apply #'concat (navbar--expand-glues values window))))
     (with-current-buffer buffer
-      (let ((deactivate-mark))
-	(erase-buffer)
-	(insert (apply #'concat strings))))))
+      (unless (equal-including-properties (buffer-string) text)
+        (let (deactivate-mark)
+          (erase-buffer)
+          (insert text))))))
+
+(defvar navbar--suspend-display nil)
 
 (defun navbar-update (&optional frame)
-  "Update navbar of FRAME."
-  (with-selected-frame (or frame (selected-frame))
-    (funcall navbar-display-function
-	     (mapcar #'cdr navbar-item-alist)
-	     (navbar-get-buffer frame))))
+  "Refresh the existing navbar window on FRAME, or on all frames if nil."
+  (when (and navbar-mode (not navbar--suspend-display))
+    (dolist (target (if frame (list frame) (navbar-frame-list)))
+      (let ((window (navbar--window target)))
+        (when window
+          (with-selected-frame target
+            (funcall navbar-display-function
+                     (mapcar #'cdr navbar-item-alist)
+                     (window-buffer window))))))))
 
-(defun navbar--funcall-with-no-display (function &rest arguments)
-  (let ((navbar-display-function #'ignore))
-    (apply #'funcall function arguments)))
+(defun navbar--normalize-item (item)
+  "Resolve ITEM into a private copy of its property list."
+  (when (functionp item)
+    (setq item (funcall item)))
+  (when (stringp item)
+    (setq item (list :key t :value item)))
+  (let ((rest item))
+    (while (and (consp rest) (keywordp (car rest)) (consp (cdr rest)))
+      (setq rest (cddr rest)))
+    (when rest
+      (error "Invalid navbar item: %S" item)))
+  (copy-sequence item))
 
 (defun navbar-initialize ()
-  "Initialize `navbar-item-alist' and add functions to hooks,
-Also, this runs :initialize functions without updating the navbar buffer."
-  (navbar-deinitialize)
-  (let ((item-alist))
-    (dolist (item navbar-item-list)
-      (when (functionp item)
-	(setq item (funcall item)))
-      (when (stringp item)
-	(setq item (list :key t :value item)))
-      (let ((key (plist-get item :key))
-	    (hooks (plist-get item :hooks)))
-	(push (cons key item) item-alist)
-        (mapc (lambda (hook) (add-hook (car hook) (cdr hook))) hooks)))
-    (mapc (lambda (item)
-            (let ((fn (plist-get item :initialize)))
-              (when (and fn (navbar--item-enabled-p item))
-                (navbar--funcall-with-no-display fn))))
-          (mapcar #'cdr navbar-item-alist))
-    (setq navbar-item-alist (nreverse item-alist))))
+  "Rebuild `navbar-item-alist', set up hooks and populate dynamic items."
+  (let* ((items (mapcar #'navbar--normalize-item navbar-item-list))
+         (navbar--suspend-display t)
+         initialized)
+    (navbar-deinitialize)
+    (unwind-protect
+        (progn
+          (dolist (item items)
+            (push (cons (plist-get item :key) item) navbar-item-alist))
+          (setq navbar-item-alist (nreverse navbar-item-alist))
+          (dolist (entry navbar-item-alist)
+            (let* ((item (cdr entry))
+                   (init (plist-get item :initialize)))
+              (dolist (hook (plist-get item :hooks))
+                (let* ((name (car hook))
+                       (fn (cdr hook))
+                       (value (and (default-boundp name) (default-value name))))
+                  (unless (or (equal fn value) (and (listp value) (member fn value)))
+                    (add-hook name fn)
+                    (push hook navbar--installed-item-hooks))))
+              (when (and init (navbar--item-enabled-p item))
+                (funcall init))
+              (navbar-item-update (car entry))))
+          (setq initialized t))
+      (unless initialized
+        (navbar-deinitialize)))))
 
 (defun navbar-deinitialize ()
-  "Remove functions from hooks and clean up `navbar-item-alist'.
-Also, this runs :deinitialize functions without updating the navbar buffer."
-  (dolist (item (mapcar 'cdr navbar-item-alist))
-    (let ((hooks (plist-get item :hooks))
-	  (fn    (plist-get item :deinitialize)))
-      (mapc (lambda (hook) (remove-hook (car hook) (cdr hook))) hooks)
-      (when fn
-	(navbar--funcall-with-no-display fn))))
-  (setq navbar-item-alist nil))
+  "Remove item hooks and release resources acquired by navbar items."
+  (let ((navbar--suspend-display t))
+    (dolist (hook navbar--installed-item-hooks)
+      (remove-hook (car hook) (cdr hook)))
+    (setq navbar--installed-item-hooks nil)
+    (unwind-protect
+        (dolist (entry navbar-item-alist)
+          (let* ((item (cdr entry))
+                 (fn (plist-get item :deinitialize)))
+            (when fn
+              (condition-case err
+                  (funcall fn)
+                (error
+                 (display-warning 'navbar
+                                  (format "Cannot clean up %S: %s" (car entry)
+                                          (error-message-string err))))))))
+      (setq navbar-item-alist nil))))
 
 (defun navbar-sync ()
-  "Reinitialize navbar items and refresh the navbar buffer."
+  "Reinitialize navbar items and refresh all eligible frames.
+When `navbar-mode' is disabled, changes take effect on next activation."
   (interactive)
-  (navbar-initialize)
-  (navbar-update))
+  (when navbar-mode
+    (navbar-initialize)
+    (mapc #'navbar--show-frame (navbar-frame-list))))
 
 ;;; GUI
 
@@ -418,23 +468,33 @@ Also, this runs :deinitialize functions without updating the navbar buffer."
   "Keymap ignoring all mouse events.")
 
 (defun navbar-get-buffer-name (&optional frame)
-  (let ((string (prin1-to-string (or frame (selected-frame)))))
-    ;; Match the frame address in core
-    (string-match " \\([^ ]+\\)>\\'" string)
-    (concat " *navbar " (match-string 1 string) "*")))
+  "Return the navbar buffer name for FRAME, defaulting to the selected frame."
+  (let* ((frame (or frame (selected-frame)))
+         (buffer (frame-parameter frame 'navbar--buffer))
+         (printed (prin1-to-string frame)))
+    (if (buffer-live-p buffer)
+        (buffer-name buffer)
+      (concat " *navbar "
+              (if (string-match " \\([^ ]+\\)>\\'" printed)
+                  (match-string 1 printed)
+                printed)
+              "*"))))
 
 (defun navbar-get-buffer (&optional frame)
-  (let* ((name (navbar-get-buffer-name frame))
-	 (buffer (get-buffer name)))
-    (unless buffer
-      (setq buffer (get-buffer-create name))
+  "Return the navbar buffer for FRAME, creating it if necessary."
+  (let* ((frame (or frame (selected-frame)))
+         (buffer (frame-parameter frame 'navbar--buffer)))
+    (unless (buffer-live-p buffer)
+      (setq buffer (generate-new-buffer (navbar-get-buffer-name frame)))
+      (set-frame-parameter frame 'navbar--buffer buffer)
       (with-current-buffer buffer
-	(setq mode-line-format nil)
-	(setq cursor-type nil)
-	(setq truncate-lines t)
-	(setq window-size-fixed 'height)
-	(use-local-map navbar-base-map)
-	(buffer-face-set 'navbar)))
+        (setq-local mode-line-format nil)
+        (setq-local header-line-format nil)
+        (setq-local cursor-type nil)
+        (setq-local truncate-lines t)
+        (setq-local window-size-fixed 'height)
+        (use-local-map navbar-base-map)
+        (buffer-face-set 'navbar)))
     buffer))
 
 (defvar navbar-display-table
@@ -444,113 +504,144 @@ Also, this runs :deinitialize functions without updating the navbar buffer."
     table)
   "Display table for navbar.el.")
 
+(defvar navbar--inhibit-window-filter nil)
+
+(defun navbar--window (frame)
+  "Find the existing navbar window on FRAME without creating one."
+  (when (frame-live-p frame)
+    (let ((navbar--inhibit-window-filter t))
+      (cl-find-if (lambda (window) (window-parameter window 'navbar-get-window))
+                  (window-list frame 'no-minibuf)))))
+
+(defun navbar--eligible-frame-p (frame)
+  (and (frame-live-p frame)
+       (not (frame-parameter frame 'parent-frame))
+       (not (window-minibuffer-p (frame-root-window frame)))))
+
 (defun navbar-get-window (&optional frame)
-  (with-selected-frame (or frame (selected-frame))
-    (let* ((buffer (navbar-get-buffer frame))
-	   (window (display-buffer-in-side-window
-		    buffer '((side . top) (window-height . 1)))))
-      (set-window-fringes window 0 0)
-      (set-window-display-table window navbar-display-table)
-      (set-window-parameter window 'delete-window 'ignore)
-      (set-window-parameter window 'no-other-window t)
-      (set-window-parameter window 'no-delete-other-windows t)
-      (set-window-parameter window 'navbar-get-window t)
-      window))
-  (get-buffer-window (navbar-get-buffer-name frame) frame))
+  "Return or create the navbar window on FRAME, if the edge is available."
+  (let* ((frame (or frame (selected-frame)))
+         (old (navbar--window frame))
+         (navbar--inhibit-window-filter t))
+    (when (navbar--eligible-frame-p frame)
+      (if (and old (eq navbar-position (window-parameter old 'window-side)))
+          old
+        (when old
+          (navbar-kill-buffer-and-window frame))
+        ;; Emacs may reuse another side window when it cannot split one.
+        ;; Do not take over a window owned by another package.
+        (unless (cl-find-if
+                 (lambda (window) (eq navbar-position (window-parameter window 'window-side)))
+                 (window-list frame 'no-minibuf))
+          (with-selected-frame frame
+            (let ((window (display-buffer-in-side-window
+                           (navbar-get-buffer frame)
+                           `((side . ,navbar-position) (window-height . 1)
+                             (window-parameters
+                              . ((delete-window . ignore) (no-other-window . t)
+                                 (no-delete-other-windows . t) (navbar-get-window . t)))))))
+              (when (window-live-p window)
+                (set-window-fringes window 0 0)
+                (set-window-display-table window navbar-display-table)
+                window))))))))
 
 (defun navbar-kill-buffer-and-window (&optional frame)
-  (unless frame
-    (setq frame (selected-frame)))
-  (let ((window (navbar-get-window frame))
-	(buffer (navbar-get-buffer frame)))
-    (when window
-      (navbar-delete-side-window window))
-    (when buffer
+  "Remove the navbar window and its buffer from FRAME if they exist."
+  (let* ((frame (or frame (selected-frame)))
+         (window (navbar--window frame))
+         (buffer (frame-parameter frame 'navbar--buffer))
+         (navbar--inhibit-window-filter t))
+    (unwind-protect
+        (when window
+          (navbar-delete-side-window window))
+      (when (buffer-live-p buffer)
+        (kill-buffer buffer))
+      (set-frame-parameter frame 'navbar--buffer nil))))
+
+(defun navbar--delete-frame (frame)
+  "Release FRAME's navbar buffer before FRAME is deleted."
+  (let ((buffer (frame-parameter frame 'navbar--buffer)))
+    (when (buffer-live-p buffer)
       (kill-buffer buffer))))
 
 (defun navbar-frame-list ()
-  "Return `frame-list', except child-frame.
+  "Return the live non-child frames that can display a navbar."
+  (cl-remove-if-not #'navbar--eligible-frame-p (frame-list)))
 
-Ref: 29.14 Child Frames
-  To create a new child frame or to convert a normal frame
-  into a child frame, set that frame's parent-frame parameter"
-  (delq nil
-        (mapcar (lambda (frame)
-                  (unless (frame-parameter frame 'parent-frame)
-                    frame))
-                (frame-list))))
+(defun navbar--show-frame (frame)
+  "Display and update the navbar on FRAME if enabled and eligible."
+  (when (and navbar-mode (navbar-get-window frame))
+    (navbar-update frame)))
 
-;;; Advices
+;;; Advice
 
 (defvar navbar-advice-list '((next-window . navbar-advice-next-window)
                              (window-list . navbar-advice-window-list)))
 
-(defun navbar-advice-next-window (fn &rest args)
-  (let* ((ret (apply fn args)))
-    (while (string-match " \\*navbar " (buffer-name (window-buffer ret)))
-      (setq ret (apply fn `(,ret ,(nth 1 args) ,(nth 2 args)))))
-    ret))
+(defun navbar-advice-next-window (fn &optional window minibuf all-frames)
+  (let* ((first (funcall fn window minibuf all-frames))
+         (next first))
+    (unless navbar--inhibit-window-filter
+      (while (and (window-parameter next 'navbar-get-window)
+                  (progn
+                    (setq next (funcall fn next minibuf all-frames))
+                    (not (eq next first))))))
+    next))
 
 (defun navbar-advice-window-list (fn &rest args)
-  (delq nil
-        (mapcar
-         (lambda (elm)
-           (unless (string-match " \\*navbar " (buffer-name (window-buffer elm)))
-             elm))
-         (apply fn args))))
+  (let ((windows (apply fn args)))
+    (if navbar--inhibit-window-filter
+        windows
+      (cl-remove-if (lambda (window) (window-parameter window 'navbar-get-window))
+                    windows))))
 
 (defun navbar-advice-add ()
-  (mapc (lambda (pair)
-          (eval `(advice-add ',(car pair) :around #',(cdr pair))))
-        navbar-advice-list))
+  (dolist (pair navbar-advice-list)
+    (advice-add (car pair) :around (cdr pair))))
 
 (defun navbar-advices-remove ()
-  (mapc (lambda (pair)
-          (eval `(advice-remove ',(car pair) ',(cdr pair))))
-        navbar-advice-list))
+  (dolist (pair navbar-advice-list)
+    (advice-remove (car pair) (cdr pair))))
 
 ;;; Minor mode
 
 (defun navbar-setup ()
-  (navbar-advice-add)
-  (add-hook 'after-make-frame-functions #'navbar-update)
-  (add-hook 'after-make-frame-functions #'navbar-get-window)
-  (add-hook 'window-size-change-functions #'navbar-update)
-  (mapc #'navbar-get-window (navbar-frame-list))
+  "Start updating the navbar and display it on existing frames."
   (navbar-initialize)
-  (mapc #'navbar-update (navbar-frame-list))
-  (font-lock-add-keywords 'emacs-lisp-mode navbar-font-lock-keywords))
+  (navbar-advice-add)
+  (add-hook 'after-make-frame-functions #'navbar--show-frame)
+  (add-hook 'delete-frame-functions #'navbar--delete-frame)
+  (add-hook 'window-size-change-functions #'navbar-update)
+  (font-lock-add-keywords 'emacs-lisp-mode navbar-font-lock-keywords)
+  (mapc #'navbar--show-frame (navbar-frame-list)))
 
 (defun navbar-teardown ()
-  (navbar-deinitialize)
+  "Stop navbar updates and remove all navbar buffers and windows."
+  (remove-hook 'after-make-frame-functions #'navbar--show-frame)
+  (remove-hook 'delete-frame-functions #'navbar--delete-frame)
+  (remove-hook 'window-size-change-functions #'navbar-update)
   (navbar-advices-remove)
-  (remove-hook 'after-make-frame-functions #'navbar-update)
-  (remove-hook 'after-make-frame-functions #'navbar-get-window)
-  (remove-hook 'winDow-size-change-functions #'navbar-update)
-  (mapc 'navbar-kill-buffer-and-window (navbar-frame-list))
-  (font-lock-remove-keywords 'emacs-lisp-mode navbar-font-lock-keywords))
+  (font-lock-remove-keywords 'emacs-lisp-mode navbar-font-lock-keywords)
+  (navbar-deinitialize)
+  (dolist (frame (frame-list))
+    (when (or (frame-parameter frame 'navbar--buffer) (navbar--window frame))
+      (navbar-kill-buffer-and-window frame))))
 
 ;;;###autoload
-(define-minor-mode navbar-mode nil
+(define-minor-mode navbar-mode
+  "Toggle the navigation bar on all eligible frames."
   :global t
   :group 'navbar
   :lighter navbar-lighter
-  (setq navbar-init-frg t)
   (if navbar-mode
-      (navbar-setup)
+      (let (ready)
+        (unwind-protect
+            (progn (navbar-setup)
+                   (setq ready t))
+          (unless ready
+            (setq navbar-mode nil)
+            (navbar-teardown))))
     (navbar-teardown)))
-
-;;; Workarounds
-
-;; (defun navbar-revive-workaround ()
-;;   (with-eval-after-load 'revive
-;;     (defun revive:window-list ()
-;;       (window-list nil 'no-minibuf (navbar-get-window)))
-;;     (defun construct-window-configuration (edgelist)
-;;       (delete-other-windows)
-;;       (revive:restore-winconf
-;;        0 1 (revive:screen-width) (1- (revive:screen-height))
-;;        edgelist))))
 
 (provide 'navbar)
 ;;; navbar.el ends here

@@ -1,4 +1,4 @@
-;;; navbar-test.el --- Tests for navbar.el           -*- lexical-binding: t; -*-
+;;; navbar-tests.el --- Tests for navbar.el           -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2015       papaeye
 ;; Copyright (C) 2018-2019  Naoya Yamashita
@@ -18,704 +18,310 @@
 
 ;;; Commentary:
 
-;;
+;; Offline regressions for the navbar window, layout and item lifecycle.
 
 ;;; Code:
 
-(load "cort-test")
-(require 'navbar)
-
-;; (defmacro navbar-test-save-buffer-list (&rest body)
-;;   (declare (indent 0) (debug t))
-;;   `(let ((old-buffer-list (buffer-list)))
-;;      (unwind-protect
-;; 	 (progn ,@body)
-;;        (dolist (buffer (buffer-list))
-;; 	 (unless (memq buffer old-buffer-list)
-;; 	   (kill-buffer buffer))))))
-
-;; (defmacro navbar-test-with-mode (mode &rest body)
-;;   (declare (indent 1) (debug t))
-;;   `(let* ((old-mode (or ,mode -1)))
-;;      (unwind-protect
-;; 	 (progn
-;; 	   (,mode 1)
-;; 	   ,@body)
-;;        (,mode old-mode))))
-
-;; (defmacro navbar-test-save-item-list (&rest body)
-;;   (declare (indent 0) (debug t))
-;;   `(let ((old-item-list (copy-tree navbar-item-list))
-;; 	 (old-item-alist (copy-tree navbar-item-alist)))
-;;      (unwind-protect
-;; 	 (progn ,@body)
-;;        (setq navbar-item-list old-item-list)
-;;        (setq navbar-item-alist old-item-alist))))
-
-;; (defmacro navbar-test-with-item-list (item-list &rest body)
-;;   (declare (indent 1) (debug t))
-;;   `(navbar-test-save-item-list
-;;      (setq navbar-item-list ,item-list)
-;;      ,@body))
-
-;; (defmacro navbar-test-with-temp-item (item &rest body)
-;;   (declare (indent 1) (debug t))
-;;   `(let* ((temp-item-name (symbol-name ,item))
-;; 	  (temp-item-factory ,item)
-;; 	  (temp-item-update (intern (concat temp-item-name "-update"))))
-;;      (unwind-protect
-;; 	 (progn ,@body)
-;;        (fmakunbound temp-item-factory)
-;;        (fmakunbound temp-item-update))))
-
-;; (defmacro navbar-test-save-test-mode (&rest body)
-;;   (declare (indent 0) (debug t))
-;;   `(let ((old-mode (or navbar-test-mode -1)))
-;;      (unwind-protect
-;; 	 (progn ,@body)
-;;        (navbar-test-mode old-mode)
-;;        (setq navbar-test-mode-on-hook nil)
-;;        (setq navbar-test-mode-off-hook nil)
-;;        (put 'navbar-test--mode-on-func 'called nil)
-;;        (put 'navbar-test--mode-off-func 'called nil))))
-
-;; (defmacro navbar-test-with-stub-display (&rest body)
-;;   (declare (indent 0) (debug t))
-;;   `(let* (displayed
-;; 	  (navbar-display-function
-;; 	   (lambda (item-list _buffer)
-;; 	     (with-temp-buffer
-;; 	       (navbar-display item-list (current-buffer))
-;; 	       (setq displayed (buffer-string))))))
-;;      (progn ,@body)))
-
-;; (defvar navbar-test-mode-on-hook)
-;; (defvar navbar-test-mode-off-hook)
-;; (define-minor-mode navbar-test-mode nil
-;;   :group 'navbar
-;;   :global t)
-
-;; (defun navbar-test--mode-on-func ()
-;;   (put 'navbar-test--mode-on-func 'called t))
-;; (defun navbar-test--mode-off-func ()
-;;   (put 'navbar-test--mode-off-func 'called t))
-
-;; (defvar navbar-test--mode-hooks
-;;   (list (cons 'navbar-test-mode-on-hook 'navbar-test--mode-on-func)
-;; 	(cons 'navbar-test-mode-off-hook 'navbar-test--mode-off-func)))
-
-;; (navbar-define-item navbar-test--item
-;;   "Navbar string item for testing."
-;;   :value "foo")
-
-;; (navbar-define-item navbar-test--mode-item
-;;   "Navbar mode item for testing."
-;;   :get #'ignore
-;;   :mode navbar-test-mode
-;;   :mode-on 'navbar-test--mode-on-func
-;;   :mode-off 'navbar-test--mode-off-func)
-
-;; ;;; Features
-
-;; ;;;; navbar item API
-
-;; (ert-deftest navbar-define-item/test ()
-;;   (navbar-test-with-temp-item (navbar-define-item navbarx-foo nil
-;; 				:enable navbar-version)
-;;     (should (equal (navbarx-foo) '(:key navbarx-foo :enable navbar-version)))
-;;     (should-not (fboundp 'navbarx-foo-update))))
-
-;; (ert-deftest navbar-define-item/should-define-update-if-:get-available ()
-;;   (navbar-test-with-temp-item (navbar-define-item navbarx-foo nil
-;; 				:get 'ignore)
-;;     (should (equal (navbarx-foo) '(:key navbarx-foo :enable t :get ignore)))
-;;     (should (fboundp 'navbarx-foo-update))))
-
-;; (ert-deftest navbar-define-item/item-update/displayed-if-updated ()
-;;   (navbar-test-with-temp-item (navbar-define-item navbarx-foo nil
-;; 				:get (lambda () "new-value"))
-;;     (navbar-test-save-item-list
-;;       (setq navbar-item-alist `((navbarx-foo ,@(navbarx-foo))))
-;;       (navbar-test-with-stub-display
-;; 	(navbarx-foo-update)
-;; 	(should displayed)))))
-
-;; (ert-deftest navbar-define-item/item-update/not-displayed-if-not-updated ()
-;;   (navbar-test-with-temp-item (navbar-define-item navbarx-foo nil
-;; 				:get (lambda () nil))
-;;     (navbar-test-save-item-list
-;;       (setq navbar-item-alist `((navbarx-foo ,@(navbarx-foo))))
-;;       (navbar-test-with-stub-display
-;; 	(navbarx-foo-update)
-;; 	(should-not displayed)))))
-
-;; (ert-deftest navbar-define-item/item-update/displayed-with-force-arg ()
-;;   (navbar-test-with-temp-item (navbar-define-item navbarx-foo nil
-;; 				:get (lambda (&optional force) force))
-;;     (navbar-test-save-item-list
-;;       (setq navbar-item-alist `((navbarx-foo ,@(navbarx-foo))))
-;;       (navbar-test-with-stub-display
-;; 	(navbarx-foo-update "foo")
-;; 	(should (string= displayed "foo"))))))
-
-;; (ert-deftest navbar-define-item/string-item ()
-;;   (navbar-test-with-temp-item (navbar-define-item navbarx-foo nil
-;; 				:enable navbar-version
-;; 				:value "foo")
-;;     (should (equal (navbarx-foo)
-;; 		   '(:key navbarx-foo :enable navbar-version :value "foo")))))
-
-;; (ert-deftest navbar-define-item/mode-item ()
-;;   (navbar-test-with-temp-item (navbar-define-item navbarx-foo nil
-;; 				:get #'ignore
-;; 				:mode navbar-test-mode
-;; 				:mode-on #'navbar-test--mode-on-func
-;; 				:mode-off #'navbar-test--mode-off-func)
-;;     (should (equal (navbarx-foo)
-;; 		   (list :key 'navbarx-foo
-;; 			 :enable 'navbar-test-mode
-;; 			 :get 'ignore
-;; 			 :initialize 'navbar-test--mode-on-func
-;; 			 :deinitialize 'navbar-test--mode-off-func
-;; 			 :hooks navbar-test--mode-hooks)))))
-
-;; (ert-deftest navbar-define-item/mode-item-without-mode-property ()
-;;   (navbar-test-with-temp-item (navbar-define-item navbarx-foo nil
-;; 				:get #'ignore
-;; 				:enable navbar-test-mode
-;; 				:initialize #'navbar-test--mode-on-func
-;; 				:deinitialize #'navbar-test--mode-off-func
-;; 				:hooks navbar-test--mode-hooks)
-;;     (should (equal (navbarx-foo)
-;; 		   (list :key 'navbarx-foo
-;; 			 :enable 'navbar-test-mode
-;; 			 :get 'ignore
-;; 			 :initialize 'navbar-test--mode-on-func
-;; 			 :deinitialize 'navbar-test--mode-off-func
-;; 			 :hooks navbar-test--mode-hooks)))))
-
-;; ;;;; `navbar-item-update'
-
-;; (ert-deftest navbar-item-update/enabled--got-new-value--put-it ()
-;;   (navbar-test-save-item-list
-;;     (setq navbar-item-alist '((key :get (lambda () "new-value"))))
-;;     (should (navbar-item-update 'key))
-;;     (should (string= (navbar-item-value-get 'key) "new-value"))))
-
-;; (ert-deftest navbar-item-update/enabled--got-new-property--put-it ()
-;;   (navbar-test-save-item-list
-;;     (setq navbar-item-alist '((key :get (lambda ()
-;; 					  (propertize "old-value" 'foo t))
-;; 				   :value "old-value")))
-;;     (should (navbar-item-update 'key))
-;;     (should (equal-including-properties
-;; 	     (navbar-item-value-get 'key) (propertize "old-value" 'foo t)))))
-
-;; (ert-deftest navbar-item-update/enabled--got-old-value--not-put-it ()
-;;   (navbar-test-save-item-list
-;;     (setq navbar-item-alist '((key :get (lambda () "old-value")
-;; 				   :value "old-value")))
-;;     (should-not (navbar-item-update 'key))
-;;     (should (string= (navbar-item-value-get 'key) "old-value"))))
-
-;; (ert-deftest navbar-item-update/enabled--got-new-nil--put-it ()
-;;   (navbar-test-save-item-list
-;;     (setq navbar-item-alist '((key :get (lambda () nil)
-;; 				   :value "old-value")))
-;;     (should (navbar-item-update 'key))
-;;     (should-not (navbar-item-value-get 'key))))
-
-;; (ert-deftest navbar-item-update/enabled--got-unchaned--not-put-it ()
-;;   (navbar-test-save-item-list
-;;     (setq navbar-item-alist '((key :get (lambda () 'unchanged)
-;; 				   :value "old-value")))
-;;     (should-not (navbar-item-update 'key))
-;;     (should (string= (navbar-item-value-get 'key) "old-value"))))
-
-;; (ert-deftest navbar-item-update/enabled--with-force-arg ()
-;;   (navbar-test-save-item-list
-;;     (setq navbar-item-alist '((key :get (lambda (&optional force) force)
-;; 				   :value "old-value")))
-;;     (should (navbar-item-update 'key "force arg"))
-;;     (should (string= (navbar-item-value-get 'key) "force arg"))))
-
-;; (ert-deftest navbar-item-update/enabled--with-no-force-arg ()
-;;   (navbar-test-save-item-list
-;;     (setq navbar-item-alist '((key :get (lambda (&optional force) force)
-;; 				   :value "old-value")))
-;;     (should (navbar-item-update 'key))
-;;     (should-not (navbar-item-value-get 'key))))
-
-;; (ert-deftest navbar-item-update/disabled--put-nil--change-value ()
-;;   (navbar-test-save-item-list
-;;     (setq navbar-item-alist '((key :enable nil
-;; 				   :get (lambda () "whatever")
-;; 				   :value "old-value")))
-;;     (should (navbar-item-update 'key))
-;;     (should-not (navbar-item-value-get 'key))))
-
-;; (ert-deftest navbar-item-update/disabled--put-nil--not-change-value ()
-;;   (navbar-test-save-item-list
-;;     (setq navbar-item-alist '((key :enable nil
-;; 				   :get (lambda () "whatever")
-;; 				   :value nil)))
-;;     (should-not (navbar-item-update 'key))
-;;     (should-not (navbar-item-value-get 'key))))
-
-;; ;;;; `navbar--item-propertize'
-
-;; (ert-deftest navbar--item-propertize/truncate ()
-;;   (should (string= (navbar--item-propertize "foobar" :truncate 5)
-;; 		   "fo...")))
-
-;; (ert-deftest navbar--item-propertize/propertize ()
-;;   (should (equal-including-properties
-;; 	   (navbar--item-propertize "foo" :propertize '(face bold))
-;; 	   (propertize "foo" 'face 'bold))))
-
-;; (ert-deftest navbar--item-propertize/padding ()
-;;   (should (string= (navbar--item-propertize "foo" :padding "|")
-;; 		   "|foo|"))
-;;   (should (string= (navbar--item-propertize "foo" :padding-left "<")
-;; 		   "<foo"))
-;;   (should (string= (navbar--item-propertize "foo" :padding-right ">")
-;; 		   "foo>")))
-
-;; (ert-deftest navbar--item-propertize/order ()
-;;   (should (equal-including-properties
-;; 	   (navbar--item-propertize
-;; 	    "foo" :padding "|" :propertize '(face bold))
-;; 	   (propertize "|foo|" 'face 'bold)))
-;;   (should (equal-including-properties
-;; 	   (navbar--item-propertize
-;; 	    "foo" :propertize '(face bold) :padding "|")
-;; 	   (concat "|" (propertize "foo" 'face 'bold) "|"))))
-
-;; ;;;; `navbar--item-value-serialize'
-
-;; (ert-deftest navbar--item-value-serialize/string ()
-;;   (should (string= (navbar--item-value-serialize "foo")
-;; 		   "foo")))
-
-;; (ert-deftest navbar--item-value-serialize/propertized ()
-;;   (should (string= (navbar--item-value-serialize '("foo" :prop t))
-;; 		   "foo")))
-
-;; (ert-deftest navbar--item-value-serialize/list ()
-;;   (should (string= (navbar--item-value-serialize '("foo" "bar"))
-;; 		   "foobar")))
-
-;; (ert-deftest navbar--item-value-serialize/nested ()
-;;   (should (string= (navbar--item-value-serialize '(("foo" :prop t) "bar"))
-;; 		   "foobar")))
-
-;; ;;;; `navbar--item-serialize'
-
-;; (ert-deftest navbar--item-serialize/string-value ()
-;;   (should (string= (navbar--item-serialize '(:value "foo"))
-;; 		   "foo")))
-
-;; (ert-deftest navbar--item-serialize/multiple-string-values ()
-;;   (should (string= (navbar--item-serialize '(:value ("foo" "bar")))
-;; 		   "foo bar")))
-
-;; (ert-deftest navbar--item-serialize/symbol-value ()
-;;   (should (string= (navbar--item-serialize '(:value foo))
-;; 		   'foo)))
-
-;; (ert-deftest navbar--item-serialize/nil-value ()
-;;   (should (string= (navbar--item-serialize '(:value nil))
-;; 		   "")))
-
-;; (ert-deftest navbar--item-serialize/property/item-value ()
-;;   (should (string= (navbar--item-serialize '(:value ("foobar" :truncate 5)))
-;; 		   "fo...")))
-
-;; (ert-deftest navbar--item-serialize/property/item ()
-;;   (should (string= (navbar--item-serialize '(:value "foobar" :truncate 5))
-;; 		   "fo...")))
-
-;; (ert-deftest navbar--item-serialize/property/multiple-item-values ()
-;;   (should (string= (navbar--item-serialize
-;; 		    '(:value ((("foobar" :truncate 5) "bar")
-;; 			      "baz")))
-;; 		   "fo...bar baz")))
-
-;; (ert-deftest navbar--item-serialize/property/nested-item-value ()
-;;   (should (string= (navbar--item-serialize
-;; 		    '(:value ((("foobar" :truncate 5) "barbaz")
-;; 			      :truncate 10)))
-;; 		   "fo...ba...")))
-
-;; ;;;; `navbar--serialize'
-
-;; (ert-deftest navbar-serialize/string-values ()
-;;   (should (equal (navbar--serialize '((:value ("foo" "bar"))
-;; 				      (:value "baz")))
-;; 		 '("foo bar baz"))))
-
-;; (ert-deftest navbar-serialize/symbol ()
-;;   (should (equal (navbar--serialize '((:value "foo") (:value "bar")
-;; 				      (:value baz)))
-;; 		 '("foo bar" baz))))
-
-;; (ert-deftest navbar-serialize/nil ()
-;;   (should (equal (navbar--serialize '((:value "foo") nil (:value "bar")))
-;; 		 '("foo  bar"))))
-
-;; (ert-deftest navbar-serialize/ignore-disabled-item ()
-;;   (should (equal (navbar--serialize '((:value "foo") (:value "bar")
-;; 				      (:value "bar" :enable nil)))
-;; 		 '("foo bar"))))
-
-;; ;;;; `navbar-display'
-
-;; (ert-deftest navbar-display/strings ()
-;;   (with-temp-buffer
-;;     (navbar-display '((:value "foo") (:value "bar")) (current-buffer))
-;;     (should (string= (buffer-string) "foo bar"))))
-
-;; (ert-deftest navbar-display/glues ()
-;;   (with-temp-buffer
-;;     (save-window-excursion
-;;       (set-window-buffer nil (current-buffer))
-;;       (let ((glue-width (- (window-body-width nil t)
-;; 			   (let (deactivate-mark)
-;; 			     (insert "foo")
-;; 			     (car (window-text-pixel-size))))))
-;; 	(navbar-display '((:value glue) (:value "foo")) (current-buffer))
-;; 	(should (string= (buffer-string) " foo"))
-;; 	(should (equal (get-text-property 0 'display (buffer-string))
-;; 		       `(space :width (,glue-width))))))))
-
-;; (ert-deftest navbar-display/too-long-line-should-ignore-glues ()
-;;   (with-temp-buffer
-;;     (save-window-excursion
-;;       (set-window-buffer nil (current-buffer))
-;;       (let ((line (make-string (1+ (window-body-width)) ?x)))
-;; 	(navbar-display `((:value glue) (:value ,line)) (current-buffer))
-;; 	(should (string= (buffer-string) line))))))
-
-;; (ert-deftest navbar-display/line-same-as-window-width-should-ignore-glues ()
-;;   (with-temp-buffer
-;;     (save-window-excursion
-;;       (set-window-buffer nil (current-buffer))
-;;       (let ((line (make-string (window-body-width) ?x)))
-;; 	(navbar-display `((:value glue) (:value ,line)) (current-buffer))
-;; 	(should (string= (buffer-string) line))))))
-
-;; ;;;; `navbar-initialize'
-
-;; (ert-deftest navbar-initialize/raw-list ()
-;;   (navbar-test-with-item-list '((:key t :value "foo"))
-;;     (navbar-initialize)
-;;     ;; Initialize `navbar-item-alist'
-;;     (should (equal navbar-item-alist '((t :key t :value "foo"))))))
-
-;; (ert-deftest navbar-initialize/symbol-item ()
-;;   (navbar-test-with-item-list '(navbar-test--item)
-;;     (navbar-initialize)
-;;     (should (equal navbar-item-alist
-;; 		   `((navbar-test--item ,@(navbar-test--item)))))))
-
-;; (ert-deftest navbar-initialize/string-item ()
-;;   (navbar-test-with-item-list '("Hello, world!")
-;;     (navbar-initialize)
-;;     (should (equal navbar-item-alist `((t :key t :value "Hello, world!"))))))
-
-;; (ert-deftest navbar-initialize/order ()
-;;   (navbar-test-with-item-list '((:key t :value "foo")
-;; 				(:key bar :value "bar"))
-;;     (navbar-initialize)
-;;     (should (eq (car (nth 0 navbar-item-alist)) 't))
-;;     (should (eq (car (nth 1 navbar-item-alist)) 'bar))))
-
-;; (ert-deftest navbar-initialize/hooks ()
-;;   (navbar-test-with-item-list `((:key t :hooks ,navbar-test--mode-hooks))
-;;     (navbar-test-save-test-mode
-;;       (navbar-initialize)
-;;       (should (memq 'navbar-test--mode-on-func
-;; 		    navbar-test-mode-on-hook))
-;;       (should (memq 'navbar-test--mode-off-func
-;; 		    navbar-test-mode-off-hook)))))
-
-;; (ert-deftest navbar-initialize/call-:initialize-if-enabled ()
-;;   (navbar-test-with-item-list
-;;       `((:key t :initialize navbar-test--mode-on-func))
-;;     (navbar-test-save-test-mode
-;;       (navbar-initialize)
-;;       (should (get 'navbar-test--mode-on-func 'called)))))
-
-;; (ert-deftest navbar-initialize/dont-call-:initialize-if-disabled ()
-;;   (navbar-test-with-item-list
-;;       `((:key t :enable nil :initialize navbar-test--mode-on-func))
-;;     (navbar-test-save-test-mode
-;;       (navbar-initialize)
-;;       (should-not (get 'navbar-test--mode-on-func 'called)))))
-
-;; (ert-deftest navbar-initialize/dont-display-by-:initialize ()
-;;   (navbar-test-with-stub-display
-;;     (navbar-test-with-item-list
-;; 	'((:key t :initialize (lambda () (navbar-update))))
-;;       (navbar-initialize))
-;;     (should-not displayed)))
-
-;; (ert-deftest navbar-initialize/should-keep-navbar-item-list ()
-;;   (navbar-test-with-item-list '((:key foo) (:key bar))
-;;     (navbar-initialize)
-;;     (should (equal navbar-item-list '((:key foo) (:key bar))))))
-
-;; (ert-deftest navbar-initialize/deinitialize ()
-;;   (navbar-test-with-item-list `((:key t :hooks ,navbar-test--mode-hooks))
-;;     (navbar-test-save-test-mode
-;;       (navbar-initialize)
-;;       (setq navbar-item-list (list (navbar-test--item)))
-;;       (navbar-initialize)
-;;       (should (equal navbar-item-alist
-;; 		     `((navbar-test--item ,@(navbar-test--item)))))
-;;       (should-not (memq 'navbar-test-mode-on-func
-;; 			navbar-test-mode-on-hook))
-;;       (should-not (memq 'navbar-test-mode-off-func
-;; 			navbar-test-mode-off-hook)))))
-
-;; (ert-deftest navbar-deinitialize/hooks ()
-;;   (navbar-test-with-item-list `((:key t :hooks ,navbar-test--mode-hooks))
-;;     (navbar-test-save-test-mode
-;;       (navbar-initialize)
-;;       (navbar-deinitialize)
-;;       (should-not navbar-item-alist)
-;;       (should-not (memq 'navbar-test-mode-on-func
-;; 			navbar-test-mode-on-hook))
-;;       (should-not (memq 'navbar-test-mode-off-func
-;; 			navbar-test-mode-off-hook)))))
-
-;; (ert-deftest navbar-deinitialize/call-:deinitialize ()
-;;   (navbar-test-with-item-list
-;;       '((:key t :deinitialize navbar-test--mode-off-func))
-;;     (navbar-test-save-test-mode
-;;       (navbar-initialize)
-;;       (navbar-deinitialize)
-;;       (should (get 'navbar-test--mode-off-func 'called)))))
-
-;; (ert-deftest navbar-deinitialize/dont-display-by-:deinitialize ()
-;;   (navbar-test-with-stub-display
-;;     (navbar-test-with-item-list
-;; 	'((:key t :deinitialize (lambda () (navbar-update))))
-;;       (navbar-initialize)
-;;       (navbar-deinitialize))
-;;     (should-not displayed)))
-
-;; (ert-deftest navbar-sync/test ()
-;;   (navbar-test-with-stub-display
-;;     (navbar-test-save-item-list
-;;       (setq navbar-item-list '((:key t :value "foo")))
-;;       (navbar-sync)
-;;       (should (string= displayed "foo"))
-;;       (setq navbar-item-list '((:key t :value "bar")))
-;;       (navbar-sync)
-;;       (should (string= displayed "bar")))))
-
-;; ;;; GUI
-
-;; (unless noninteractive
-;;   (ert-deftest navbar-buffer-name/unique ()
-;;     (let ((old-frame (selected-frame))
-;; 	  (new-frame (make-frame)))
-;;       (unwind-protect
-;; 	  (should-not (string= (navbar-buffer-name old-frame)
-;; 			       (navbar-buffer-name new-frame)))
-;; 	(delete-frame new-frame)))))
-
-;; (defvar buffer-face-mode-face)
-;; (ert-deftest navbar-buffer-create/create ()
-;;   (navbar-test-save-buffer-list
-;;     (let ((buffer (navbar-buffer-create)))
-;;       (should (bufferp buffer))
-;;       (with-current-buffer buffer
-;; 	(should (string-prefix-p " *navbar " (buffer-name)))
-;; 	(should-not mode-line-format)
-;; 	(should-not cursor-type)
-;; 	(should truncate-lines)
-;; 	(should (eq window-size-fixed 'height))
-;; 	(should (eq (car (current-active-maps)) navbar-base-map))
-;; 	(should (eq buffer-face-mode-face 'navbar))))))
-
-;; (ert-deftest navbar-buffer-create/existing-buffer ()
-;;   (navbar-test-save-buffer-list
-;;     (should (eq (navbar-buffer-create) (navbar-buffer-create)))))
-
-;; (ert-deftest navbar-make-window/create ()
-;;   (navbar-test-save-buffer-list
-;;     (save-window-excursion
-;;       (let ((window (navbar-make-window)))
-;; 	(should (windowp window))
-;; 	(should (= (window-total-height window) 1))
-;; 	(should (equal (window-fringes window) '(0 0 nil)))
-;; 	(should (eq (window-display-table window) navbar-display-table))
-;; 	(should (= (window-parameter window 'window-slot) 0))
-;; 	(should (eq (window-parameter window 'window-side) 'top))
-;; 	(should (eq (window-parameter window 'delete-window) 'ignore))
-;; 	(should (eq (window-parameter window 'no-other-window) t))
-;; 	(should (eq (window-parameter window 'navbar-window) t))))))
-
-;; (ert-deftest navbar-make-window/existing-window ()
-;;   (navbar-test-save-buffer-list
-;;     (save-window-excursion
-;;       (should (eq (navbar-make-window) (navbar-make-window))))))
-
-;; (ert-deftest navbar-kill-buffer-and-window/test ()
-;;   (navbar-test-save-buffer-list
-;;     (save-window-excursion
-;;       (let ((window (navbar-make-window)))
-;; 	(navbar-kill-buffer-and-window)
-;; 	(should-not (navbar-buffer))
-;; 	(should-not (navbar-window))
-;; 	(should-not (window-valid-p window))))))
-
-;; (unless noninteractive
-;;   (ert-deftest navbar-test/fullheight-should-not-change-window-height ()
-;;     (let* ((frame (make-frame))
-;; 	   (window (navbar-make-window frame)))
-;;       (unwind-protect
-;; 	  (progn
-;; 	    (set-frame-parameter frame 'fullscreen 'fullheight)
-;; 	    (redisplay)
-;; 	    (should (= (window-total-height window) 1)))
-;; 	(delete-frame frame)))))
-
-;; ;;; Advices
-
-;; (ert-deftest navbar-advice-next-window ()
-;;   (save-window-excursion
-;;     (delete-other-windows)
-;;     (navbar-make-window)
-;;     (unwind-protect
-;; 	(progn
-;; 	  (navbar-advices-setup)
-;; 	  (should (eq (selected-window) (next-window))))
-;;       (navbar-advices-teardown)
-;;       (should-not (eq (selected-window) (next-window))))))
-
-;; (ert-deftest navbar-advice-window-list ()
-;;   (save-window-excursion
-;;     (delete-other-windows)
-;;     (navbar-make-window)
-;;     (unwind-protect
-;; 	(progn
-;; 	  (navbar-advices-setup)
-;; 	  (should (equal (list (selected-window)) (window-list))))
-;;       (navbar-advices-teardown)
-;;       (should-not (equal (list (selected-window)) (window-list))))))
-
-;; ;;; Mode
-
-;; (ert-deftest navbar-mode/hooks ()
-;;   (navbar-test-with-mode navbar-mode
-;;     (should (memq 'navbar-update after-make-frame-functions))
-;;     (should (memq 'navbar-make-window after-make-frame-functions))
-;;     (should (memq 'navbar-update window-size-change-functions)))
-;;   (should-not (memq 'navbar-update after-make-frame-functions))
-;;   (should-not (memq 'navbar-make-window after-make-frame-functions))
-;;   (should-not (memq 'navbar-update window-size-change-functions)))
-
-;; (unless noninteractive
-;;   (ert-deftest navbar-mode/multiple-frames ()
-;;     (let ((frame1 (selected-frame))
-;; 	  (frame2 (make-frame)))
-;;       (unwind-protect
-;; 	  (let (window1 window2)
-;; 	    (navbar-test-with-mode navbar-mode
-;; 	      (should (setq window1 (navbar-window frame1)))
-;; 	      (should (setq window2 (navbar-window frame2))))
-;; 	    (should-not (window-valid-p window1))
-;; 	    (should-not (window-valid-p window2)))
-;; 	(delete-frame frame2)))))
-
-;; (unless noninteractive
-;;   (ert-deftest navbar-mode/make-frame ()
-;;     (navbar-test-with-mode navbar-mode
-;;       (let ((new-frame (make-frame)))
-;; 	(unwind-protect
-;; 	    (should (window-live-p (navbar-window new-frame)))
-;; 	  (delete-frame new-frame))))))
-
-;; (ert-deftest navbar-mode/advices ()
-;;   (navbar-test-with-mode navbar-mode
-;;     (should (and (ad-find-advice 'next-window 'around 'navbar-ignore)))
-;;     (should (and (ad-find-advice 'window-list 'around 'navbar-ignore))))
-;;   (should-not (and (ad-find-advice 'next-window 'around 'navbar-ignore)))
-;;   (should-not (and (ad-find-advice 'window-list 'around 'navbar-ignore))))
-
-;; (ert-deftest navbar-mode/should-initialize-after-setup ()
-;;   (navbar-test-with-item-list
-;;       '((:key t :value "foo" :initialize (lambda () (navbar-update))))
-;;     (navbar-test-with-mode navbar-mode
-;;       ;; Call `:initialize' function by `navbar-initialize'.
-;;       ;; It is necessary to run `navbar-make-window' before that.
-;;       )))
-
-;; (ert-deftest navbar-mode/should-update-after-initialize ()
-;;   (navbar-test-with-item-list '((:key t :value "foo"))
-;;     (navbar-test-with-mode navbar-mode
-;;       ;; It is necessary to `navbar-update' after `navbar-initialize'
-;;       ;; to display static contents.
-;;       (with-current-buffer (navbar-buffer)
-;; 	(should (string= (buffer-string) "foo"))))))
-
-;; (ert-deftest navbar-mode/font-lock-keywords ()
-;;   (navbar-test-with-mode navbar-mode
-;;     (should
-;;      (member navbar-font-lock-keywords
-;; 	     (cadr (assq 'emacs-lisp-mode font-lock-keywords-alist)))))
-;;   (should-not
-;;    (member navbar-font-lock-keywords
-;; 	   (cadr (assq 'emacs-lisp-mode font-lock-keywords-alist)))))
-
-;; ;;; navbarx
-
-;; (require 'navbarx-version)
-;; (ert-deftest navbarx-version/test ()
-;;   (let ((item (navbarx-version)))
-;;     (should (= (length item) 6))
-;;     (should (eq (plist-get item :key) 'navbarx-version))
-;;     (should (eq (plist-get item :enable) t))
-;;     (should (string= (plist-get item :value) "\u00bb\u00bb"))))
-
-;; (require 'navbarx-time)
-;; (ert-deftest navbarx-time/test ()
-;;   (navbar-test-with-item-list '(navbarx-time)
-;;     (navbar-test-with-mode navbar-mode
-;;       (navbar-test-with-mode display-time-mode
-;; 	(should-not (memq 'display-time-string global-mode-string))
-;; 	(should (memq #'navbarx-time-update display-time-hook))
-;; 	(should (navbar-item-value-get 'navbarx-time))
-;; 	(should (navbar-item-enabled-p 'navbarx-time)))
-;;       (should-not (navbar-item-value-get 'navbarx-time))
-;;       (should-not (navbar-item-enabled-p 'navbarx-time))
-;;       (should-not (memq #'navarx-time-update display-time-hook)))))
-
-;; (defvar navbarx-elscreen)
-;; (defvar elscreen-mode)
-;; (defvar elscreen-screen-update-hook)
-;; (when (require 'elscreen nil t)
-;;   (require 'navbarx-elscreen)
-;;   (ert-deftest navbarx-elscreen/test ()
-;;     (navbar-test-with-item-list '(navbarx-elscreen)
-;;       (navbar-test-with-mode navbar-mode
-;; 	(elscreen-start)
-;; 	(should-not (memq 'elscreen-tab-update elscreen-screen-update-hook))
-;; 	(should (memq 'navbarx-elscreen-update elscreen-screen-update-hook))
-;; 	(should (navbar-item-value-get 'navbarx-elscreen))
-;; 	(should (navbar-item-enabled-p 'navbarx-elscreen))
-;; 	;; Successive call doesn't update navbar buffer
-;; 	(should (eq (navbarx-elscreen-get) 'unchanged))
-;; 	(should-not (navbarx-elscreen-update))
-;; 	;; But force get should work
-;; 	(should-not (eq (navbarx-elscreen-get 'force) 'unchanged)))
-;;       (should (memq 'elscreen-tab-update elscreen-screen-update-hook))
-;;       (should-not (memq 'navbarx-elscreen-update
-;; 			elscreen-screen-update-hook))
-;;       (should-not (navbar-item-value-get 'navbarx-elscreen)))))
-
-;; (provide 'navbar-test)
-;;; navbar-test.el ends here
+(require 'ert)
+(require 'navbar-item)
+
+(defvar elscreen-screen-update-hook nil)
+(defvar mew-biff-function nil)
+(defvar navbar-test--hook nil)
+(defvar navbar-test--flag nil)
+
+(define-minor-mode navbar-test--mode
+  "Test minor mode for navbar hooks."
+  :global t)
+
+(navbar-define-item navbar-test--mode-item
+  "Exercise combining an existing hook and mode callbacks."
+  :mode navbar-test--mode
+  :mode-on #'ignore
+  :mode-off #'ignore
+  :hooks (list (cons 'navbar-test--hook #'ignore)))
+
+(defmacro navbar-test--with-mode (items &rest body)
+  (declare (indent 1) (debug t))
+  `(save-window-excursion
+     (let ((navbar-item-list ,items)
+           (navbar-position 'top)
+           (navbar-item-separator "|")
+           (window-sides-slots '(nil nil nil nil))
+           (navbar-mode nil))
+       (unwind-protect
+           (progn (navbar-mode 1) ,@body)
+         (navbar-mode -1)))))
+
+(defun navbar-test--text ()
+  (with-current-buffer (window-buffer (navbar--window (selected-frame)))
+    (buffer-substring-no-properties (point-min) (point-max))))
+
+(ert-deftest navbar-test-static-serialization ()
+  (should (equal
+           (let ((navbar-item-separator "|"))
+             (navbar--serialize
+              '((:value "first") (:value nil) (:value "")
+                (:value "hidden" :enable navbar-test--flag)
+                (:value "unbound" :enable navbar-test--unbound)
+                (:value unknown-marker)
+                (:value ("second" "third")) (:value glue)
+                (:value "last"))))
+           '("first|second|third" glue "last")))
+  (let ((value (navbar--item-serialize
+                '(:value (("foo" :propertize (face bold)) "bar") :padding "."))))
+    (should (equal value ".foo bar."))
+    (should (eq (get-text-property 1 'face value) 'bold))
+    (should-not (get-text-property 0 'face value))))
+
+(ert-deftest navbar-test-unshown-buffer-and-unknown-markers ()
+  (with-temp-buffer
+    (navbar-display '((:value glue) (:value unknown) (:value "visible"))
+                    (current-buffer))
+    (should (equal (buffer-string) "visible"))))
+
+(ert-deftest navbar-test-initializes-dynamic-plist-without-mutating-config ()
+  (let* ((cfg (list :key 'test :get (lambda () "fresh")))
+         (navbar-item-list (list cfg))
+         (navbar-item-alist nil))
+    (unwind-protect
+        (progn
+          (navbar-initialize)
+          (should (equal (navbar-item-value-get 'test) "fresh"))
+          (should-not (plist-member cfg :value))
+          (should-not (navbar-item-enabled-p 'missing)))
+      (navbar-deinitialize))))
+
+(ert-deftest navbar-test-getter-equality-force-and-disable ()
+  (let ((navbar-test--flag t)
+        (navbar-item-alist nil)
+        (calls 0))
+    (setq navbar-item-alist
+          (list (list 'test :enable 'navbar-test--flag
+                      :get (lambda (&optional force)
+                             (cl-incf calls)
+                             (or force 'unchanged))
+                      :value "initial")))
+    (should-not (navbar-item-update 'test))
+    (should-not (navbar-item-update 'test "initial"))
+    (should (navbar-item-update 'test (propertize "initial" 'face 'bold)))
+    (should (eq (get-text-property 0 'face (navbar-item-value-get 'test)) 'bold))
+    (setq navbar-test--flag nil)
+    (should (navbar-item-update 'test))
+    (should-not (navbar-item-value-get 'test))
+    (should (= calls 3))))
+
+(ert-deftest navbar-test-getter-error-preserves-last-value ()
+  (let ((navbar-item-alist
+         (list (list 'test :value "last known" :get (lambda () (error "oops")))))
+        warning)
+    (cl-letf (((symbol-function 'display-warning)
+               (lambda (_type message &rest _) (setq warning message))))
+      (should-not (navbar-item-update 'test))
+      (should (equal warning "Cannot update test: oops"))
+      (should (equal (navbar-item-value-get 'test) "last known")))))
+
+(ert-deftest navbar-test-item-hooks-and-initializer-see-new-state ()
+  (let ((navbar-test--hook nil)
+        (navbar-item-alist nil)
+        (initialized 0)
+        (deinitialized 0))
+    (let ((navbar-item-list
+           (list (list :key 'test :get (lambda () "ready")
+                       :initialize (lambda ()
+                                     (should (navbar-item-enabled-p 'test))
+                                     (should (memq #'ignore navbar-test--hook))
+                                     (cl-incf initialized))
+                       :deinitialize (lambda () (cl-incf deinitialized))
+                       :hooks '((navbar-test--hook . ignore))))))
+      (unwind-protect
+          (progn
+            (navbar-initialize)
+            (should (= initialized 1))
+            (should (equal (navbar-item-value-get 'test) "ready"))
+            (navbar-initialize)
+            (should (= deinitialized 1)))
+        (navbar-deinitialize))
+      (should-not navbar-test--hook)
+      (should (= initialized 2))
+      (should (= deinitialized 2)))))
+
+(ert-deftest navbar-test-mode-item-retains-explicit-hooks ()
+  (let ((hooks (plist-get (navbar-test--mode-item) :hooks)))
+    (should (equal hooks '((navbar-test--hook . ignore)
+                           (navbar-test--mode-on-hook . ignore)
+                           (navbar-test--mode-off-hook . ignore))))))
+
+(ert-deftest navbar-test-deinitialize-preserves-preexisting-hook ()
+  (let ((navbar-test--hook (list #'ignore))
+        (navbar-item-list '((:key test :hooks ((navbar-test--hook . ignore)))))
+        (navbar-item-alist nil))
+    (unwind-protect (navbar-initialize) (navbar-deinitialize))
+    (should (equal navbar-test--hook '(ignore)))))
+
+(ert-deftest navbar-test-mode-renders-and-cleans-up ()
+  (let ((editing-window (selected-window)) buffer window)
+    (navbar-test--with-mode '("hello" "world")
+      (setq window (navbar-get-window)
+            buffer (window-buffer window))
+      (should (equal (navbar-test--text) "hello|world"))
+      (should (= (window-total-height window) 1))
+      (should (eq (selected-window) editing-window))
+      (should (eq window (navbar-get-window)))
+      (should (eq (next-window editing-window 'no-minibuf) editing-window))
+      (should-not (memq window (window-list)))
+      (should (memq #'navbar-update window-size-change-functions))
+      (with-current-buffer buffer
+        (should-not mode-line-format)
+        (should-not header-line-format))
+      (navbar-mode 1)
+      (should (eq window (navbar-get-window))))
+    (should-not (window-live-p window))
+    (should-not (buffer-live-p buffer))
+    (should-not (memq #'navbar-update window-size-change-functions))
+    (should-not (memq #'navbar--show-frame after-make-frame-functions))
+    (should-not (memq #'navbar--delete-frame delete-frame-functions))
+    (should-not (advice-member-p #'navbar-advice-next-window 'next-window))
+    (should-not (advice-member-p #'navbar-advice-window-list 'window-list))
+    (navbar-update)
+    (navbar-sync)
+    (should-not (frame-parameter nil 'navbar--buffer))))
+
+(ert-deftest navbar-test-sidebar-lookalike-is-not-hidden-or-killed ()
+  (save-window-excursion
+    (let ((buffer (generate-new-buffer " *navbar lookalike*")))
+      (unwind-protect
+          (let ((window (split-window-below)))
+            (set-window-buffer window buffer)
+            (navbar-test--with-mode '("real")
+              (should (memq window (window-list)))
+              (should (eq (next-window (selected-window) 'no-minibuf) window)))
+            (should (eq (window-buffer window) buffer)))
+        (kill-buffer buffer)))))
+
+(ert-deftest navbar-test-position-sync-recreates-at-bottom ()
+  (navbar-test--with-mode '("top")
+    (let ((old-window (navbar-get-window))
+          (old-buffer (navbar-get-buffer)))
+      (setq navbar-position 'bottom
+            navbar-item-list '("bottom"))
+      (navbar-sync)
+      (should-not (window-live-p old-window))
+      (should-not (buffer-live-p old-buffer))
+      (should (eq (window-parameter (navbar-get-window) 'window-side) 'bottom))
+      (should (equal (navbar-test--text) "bottom")))))
+
+(ert-deftest navbar-test-occupied-edge-is-not-taken-over ()
+  (save-window-excursion
+    (let ((buffer (generate-new-buffer " *navbar-test other side*")))
+      (unwind-protect
+          (let ((occupied
+                 (display-buffer-in-side-window
+                  buffer '((side . top) (window-height . 1)))))
+            (navbar-test--with-mode '("hello")
+              (should-not (navbar--window (selected-frame)))
+              (should (eq (window-buffer occupied) buffer))
+              (should-not (frame-parameter nil 'navbar--buffer))))
+        (kill-buffer buffer)))))
+
+(ert-deftest navbar-test-unavailable-side-does-not-error-or-leak ()
+  (save-window-excursion
+    (let ((navbar-mode nil)
+          (navbar-position 'top)
+          (window-sides-slots '(nil 0 nil nil)))
+      (unwind-protect
+          (progn
+            (navbar-mode 1)
+            (should-not (navbar--window (selected-frame))))
+        (navbar-mode -1))
+      (should-not (frame-parameter nil 'navbar--buffer)))))
+
+(ert-deftest navbar-test-terminal-glue-distributes-spare-columns ()
+  (skip-unless (not (display-graphic-p)))
+  (navbar-test--with-mode '("Left" navbar-item-glue "Middle"
+                           navbar-item-glue "Right")
+    (let ((text (navbar-test--text)))
+      (should (string-match-p "Left +Middle +Right" text))
+      (should (= (string-width text) (window-body-width (navbar-get-window)))))
+    (setq navbar-item-list (list (make-string 150 ?A) #'navbar-item-glue "B"))
+    (navbar-sync)
+    (should (equal (navbar-test--text) (concat (make-string 150 ?A) "B")))))
+
+(ert-deftest navbar-test-initializer-error-rolls-back-mode ()
+  (let ((navbar-test--hook nil)
+        (navbar-item-list '((:key failing :hooks ((navbar-test--hook . ignore))
+                            :initialize (lambda () (error "init failure"))))))
+    (should-error (navbar-mode 1))
+    (should-not navbar-mode)
+    (should-not navbar-test--hook)
+    (should-not navbar-item-alist)
+    (should-not (navbar--window (selected-frame)))
+    (should-not (memq #'navbar-update window-size-change-functions))))
+
+(ert-deftest navbar-test-time-restores-mode-line-on-teardown ()
+  (let ((global-mode-string '("before" "after"))
+        (display-time-mode nil)
+        (display-time-timer nil)
+        (display-time-string "")
+        (display-time-hook nil))
+    (cl-letf (((symbol-function 'display-time-mail-present-p) #'ignore))
+      (unwind-protect
+          (progn
+            (display-time-mode 1)
+            (should (memq 'display-time-string global-mode-string))
+            (navbar-test--with-mode '(navbar-item-time)
+              (should-not (memq 'display-time-string global-mode-string))
+              (should (memq #'navbar-item-time-update display-time-hook))
+              (should (> (length (navbar-test--text)) 0)))
+            (should (equal global-mode-string '("before" "after" display-time-string)))
+            (should-not (memq #'navbar-item-time-update display-time-hook)))
+        (display-time-mode -1)))))
+
+(ert-deftest navbar-test-time-tracks-display-time-mode-toggles ()
+  (let ((global-mode-string nil)
+        (display-time-mode nil)
+        (display-time-timer nil)
+        (display-time-string "")
+        (display-time-hook nil))
+    (cl-letf (((symbol-function 'display-time-mail-present-p) #'ignore))
+      (navbar-test--with-mode '(navbar-item-time)
+        (unwind-protect
+            (progn
+              (should (equal (navbar-test--text) ""))
+              (display-time-mode 1)
+              (should-not (memq 'display-time-string global-mode-string))
+              (should (> (length (navbar-test--text)) 0))
+              (display-time-mode -1)
+              (should (equal (navbar-test--text) ""))
+              (should-not (memq #'navbar-item-time-update display-time-hook)))
+          (display-time-mode -1))))))
+
+(ert-deftest navbar-test-optional-items-are-safe-without-packages ()
+  (skip-unless (and (not (featurep 'elscreen)) (not (featurep 'mew))))
+  (let ((mew-biff-function #'ignore))
+    (navbar-test--with-mode '(navbar-item-elscreen navbar-item-mew "ready")
+      (should (equal (navbar-test--text) "ready")))
+    (should (eq mew-biff-function #'ignore))
+    (should-not (memq #'navbar-item-elscreen--after-load after-load-functions))))
+
+(ert-deftest navbar-test-elscreen-restores-only-owned-tab-hook ()
+  (let ((real-featurep (symbol-function 'featurep))
+        (elscreen-screen-update-hook '(ignore elscreen-tab-update))
+        (navbar-item-elscreen--restore-tab-update nil)
+        (navbar-item-alist nil))
+    (cl-letf (((symbol-function 'featurep)
+               (lambda (feature &optional subfeature)
+                 (or (eq feature 'elscreen)
+                     (funcall real-featurep feature subfeature))))
+              ((symbol-function 'navbar-item-elscreen-update) #'ignore))
+      (navbar-item-elscreen-on)
+      (should-not (memq 'elscreen-tab-update elscreen-screen-update-hook))
+      (navbar-item-elscreen-off)
+      (should (memq 'elscreen-tab-update elscreen-screen-update-hook))
+      (setq elscreen-screen-update-hook '(ignore))
+      (navbar-item-elscreen-on)
+      (navbar-item-elscreen-off)
+      (should (equal elscreen-screen-update-hook '(ignore))))))
+
+(provide 'navbar-tests)
+;;; navbar-tests.el ends here

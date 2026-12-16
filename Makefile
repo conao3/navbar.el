@@ -1,98 +1,28 @@
-## Makefile
+# Offline build and test entry points for navbar.el.
 
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the Affero GNU General Public License as
-# published by the Free Software Foundation, either version 3 of the
-# License, or (at your option) any later version.
+EMACS ?= emacs
+BATCH = "$(EMACS)" -Q --batch -L . --eval '(setq load-prefer-newer t)'
+SOURCES = navbar.el navbar-item.el
+COMPILED = $(SOURCES:.el=.elc)
 
-# This program is distributed in the hope that it will be useful, but
-# WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-# See the Affero GNU General Public License for more details.
+.PHONY: all build lint check allcheck test clean
 
-# You should have received a copy of the Affero GNU General Public License
-# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+all: build
 
-all:
+build: $(COMPILED)
 
-include Makefunc.mk
+%.elc: %.el
+	$(BATCH) --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile $<
 
-TOP          := $(dir $(lastword $(MAKEFILE_LIST)))
-EMACS_RAW    := $(sort $(shell compgen -c emacs- | xargs))
-EXPECT_EMACS := 24.4 24.5
-EXPECT_EMACS  += 25.1 25.2 25.3
-EXPECT_EMACS  += 26.1 26.2
+navbar-item.elc: navbar.elc
 
-ALL_EMACS    := $(filter $(EMACS_RAW),$(EXPECT_EMACS:%=emacs-%))
+lint:
+	$(BATCH) --eval '(dolist (file (list "navbar.el" "navbar-item.el" "navbar-tests.el")) (with-temp-buffer (insert-file-contents file) (emacs-lisp-mode) (check-parens)))'
 
-EMACS        ?= emacs
-BATCH        := $(EMACS) -Q --batch -L $(TOP)
+check: lint build
+	$(BATCH) -l navbar-tests.el -f ert-run-tests-batch-and-exit
 
-DEPENDS      :=
-
-TESTFILE     := navbar-tests.el
-ELS          := navbar.el
-ELS           += navbar-item.el
-
-CORTELS      := $(TESTFILE) cort-test.el
-
-##################################################
-
-.PHONY: all git-hook build check allcheck test clean clean-v
-
-all: git-hook build
-
-##############################
-
-git-hook:
-	cp -a git-hooks/* .git/hooks/
-
-build: $(ELS:%.el=%.elc)
-
-%.elc: %.el $(DEPENDS)
-	$(BATCH) $(DEPENDS:%=-L %/) -f batch-byte-compile $<
-
-##############################
-#
-#  one-time test (on top level)
-#
-
-check: build
-	$(BATCH) -l $(TESTFILE) -f cort-test-run
-
-##############################
-#
-#  multi Emacs version test (on independent environment)
-#
-
-allcheck: $(ALL_EMACS:%=.make/verbose-%)
-	@echo ""
-	@cat $(^:%=%/.make-test-log) | grep =====
-	@rm -rf $^
-
-.make/verbose-%: $(DEPENDS)
-	mkdir -p $@
-	cp -rf $(ELS) $(CORTELS) $(DEPENDS) $@/
-	cd $@; echo $(ELS) | xargs -n1 -t $* -Q --batch -L ./ $(DEPENDS:%=-L ./%/) -f batch-byte-compile
-	cd $@; $* -Q --batch -L ./ -l $(TESTFILE) -f cort-test-run | tee .make-test-log
-
-##############################
-#
-#  silent `allcheck' job
-#
-
-test: $(ALL_EMACS:%=.make/silent-%)
-	@echo ""
-	@cat $(^:%=%/.make-test-log) | grep =====
-	@rm -rf $^
-
-.make/silent-%: $(DEPENDS)
-	@mkdir -p $@
-	@cp -rf $(ELS) $(CORTELS) $(DEPENDS) $@/
-	@cd $@; echo $(ELS) | xargs -n1 $* -Q --batch -L ./ $(DEPENDS:%=-L ./%/) -f batch-byte-compile
-	@cd $@; $* -Q --batch -L ./ -l $(TESTFILE) -f cort-test-run > .make-test-log 2>&1
-
-##############################
+allcheck test: check
 
 clean:
-	rm -rf $(ELC) $(DEPENDS) .make
+	rm -f $(COMPILED)

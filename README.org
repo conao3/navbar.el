@@ -14,17 +14,17 @@ A navigation bar for Emacs, inspired by [[http://getbootstrap.com/][Bootstrap's]
 
 * Overview
 
-navbar.el provides a customizable navigation bar that sits at the top of your Emacs frame. Like Bootstrap's navbar, it supports various components called "navbar items" that can display dynamic content such as time, buffer information, or workspace tabs.
+navbar.el provides a customizable navigation bar that sits at the top or bottom of your Emacs frame. Like Bootstrap's navbar, it supports various components called "navbar items" that can display dynamic content such as time, buffer information, or workspace tabs.
 
 ** Screenshots
 
 Hello World example:
 [[./images/hello_world.png]]
 
-Time display with =navbarx-time=:
+Time display with =navbar-item-time=:
 [[./images/navbarx_time.png]]
 
-ElScreen tabs with =navbarx-elscreen=:
+ElScreen tabs with =navbar-item-elscreen=:
 [[./images/navbarx_elscreen.png]]
 
 * Requirements
@@ -38,8 +38,8 @@ ElScreen tabs with =navbarx-elscreen=:
 #+begin_src emacs-lisp
 (use-package navbar
   :ensure t
-  :config
-  (navbar-mode 1))
+  :init (setq navbar-item-list '("Hello, world!"))
+  :config (navbar-mode 1))
 #+end_src
 
 ** Manual Installation
@@ -49,6 +49,7 @@ Clone this repository and add it to your load path:
 #+begin_src emacs-lisp
 (add-to-list 'load-path "/path/to/navbar.el")
 (require 'navbar)
+(setq navbar-item-list '("Hello, world!"))
 (navbar-mode 1)
 #+end_src
 
@@ -63,33 +64,60 @@ Define navbar items and enable the mode:
 (navbar-mode 1)
 #+end_src
 
-** Dynamic Items
+** Placement and spacing
 
-Navbar items can be functions that return property lists. Use =navbar-sync= to refresh the display after modifying =navbar-item-list=.
-
-The =navbarx-time= item displays the current time in the navbar instead of the mode line:
+The bar defaults to the top edge. Set =navbar-position= to =bottom= to
+put it below the editing windows. Use =navbar-item-glue= between items
+to fill the remaining width and push the trailing items to the right.
+Multiple glue items share the available space. If the text is too wide,
+the bar drops the extra spacing and truncates the line.
 
 #+begin_src emacs-lisp
-(require 'navbarx-time)
-(setq navbar-item-list '(navbarx-time))
+(require 'navbar-item)
+(setq navbar-position 'bottom
+      navbar-item-list '("Workspace" navbar-item-glue navbar-item-version))
 (navbar-mode 1)
 #+end_src
 
-The =navbarx-elscreen= item displays ElScreen tabs in the navbar instead of the header line:
+The navbar won't replace another package's side window on the chosen
+edge. Pick the other edge or close the existing side window, then run
+=M-x navbar-sync=. Run =navbar-sync= after changing the position or the
+item list with =setq= while the mode is active. Customize applies these
+changes automatically. Use =M-x customize-group RET navbar RET= for
+more options.
+
+** Dynamic items
+
+An item can be a function returning a property list. A =:get= function
+provides its first value when the item is initialized; a hook can later
+call the item's update function. See =navbar-define-item= for the supported
+properties and callbacks.
+
+The built-in time item uses =display-time-mode=. It moves the clock from
+the mode line to the navbar and restores its mode-line entry on teardown.
 
 #+begin_src emacs-lisp
-(require 'navbarx-elscreen)
-(setq navbar-item-list '(navbarx-elscreen))
+(require 'navbar-item)
+(setq navbar-item-list '("Workspace" navbar-item-glue navbar-item-time))
+(display-time-mode 1)
 (navbar-mode 1)
 #+end_src
 
-** Customization
+For ElScreen tabs, start ElScreen, require =navbar-item=, then include
+=navbar-item-elscreen= in =navbar-item-list=. The optional ElScreen and Mew
+items do not install either package.
 
-Use =M-x customize-group RET navbar RET= to explore available customization options.
+* Development
 
-* Contributing
+Run =make check= for source syntax checks, strict byte compilation and
+the ERT test suite. It uses only Emacs and GNU Make and does not fetch
+packages. To test another locally installed Emacs, clean the bytecode
+first, then set =EMACS=:
 
-Contributions are welcome. Please feel free to submit issues and pull requests.
+#+begin_src sh
+make clean
+make check EMACS=/path/to/emacs
+#+end_src
 
 * Credits
 
@@ -102,4 +130,4 @@ Contributions are welcome. Please feel free to submit issues and pull requests.
 
 * License
 
-This project is licensed under the AGPL-3.0. See the [[file:LICENSE][LICENSE]] file for details.
+This project is licensed under the GPL-3.0-or-later. See the [[file:LICENSE][LICENSE]] file for details.
