@@ -244,6 +244,7 @@ DOC is a doc string for function ITEM.
     (and entry (navbar--item-enabled-p (cdr entry)))))
 
 (defun navbar--item-enabled-p (item)
+  "Return non-nil if ITEM is enabled."
   (if (not (plist-member item :enable))
       t
     (let ((flag (plist-get item :enable)))
@@ -272,6 +273,7 @@ value.  If a getter signals an error, warn and keep its previous value."
          nil)))))
 
 (defun navbar--item-propertize (value &rest properties)
+  "Apply display and padding PROPERTIES to item VALUE."
   (let ((plist properties)
 	p v)
     (while plist
@@ -514,6 +516,7 @@ When `navbar-mode' is disabled, changes take effect on next activation."
                   (window-list frame 'no-minibuf)))))
 
 (defun navbar--eligible-frame-p (frame)
+  "Return non-nil if FRAME can display a navbar."
   (and (frame-live-p frame)
        (not (frame-parameter frame 'parent-frame))
        (not (window-minibuffer-p (frame-root-window frame)))))
@@ -576,9 +579,11 @@ When `navbar-mode' is disabled, changes take effect on next activation."
 ;;; Advice
 
 (defvar navbar-advice-list '((next-window . navbar-advice-next-window)
-                             (window-list . navbar-advice-window-list)))
+                             (window-list . navbar-advice-window-list))
+  "List of functions and their corresponding navbar advice.")
 
 (defun navbar-advice-next-window (fn &optional window minibuf all-frames)
+  "Call FN with WINDOW, MINIBUF and ALL-FRAMES, skipping navbar windows."
   (let* ((first (funcall fn window minibuf all-frames))
          (next first))
     (unless navbar--inhibit-window-filter
@@ -589,6 +594,7 @@ When `navbar-mode' is disabled, changes take effect on next activation."
     next))
 
 (defun navbar-advice-window-list (fn &rest args)
+  "Call FN with ARGS and filter navbar windows from its result."
   (let ((windows (apply fn args)))
     (if navbar--inhibit-window-filter
         windows
@@ -596,10 +602,12 @@ When `navbar-mode' is disabled, changes take effect on next activation."
                     windows))))
 
 (defun navbar-advice-add ()
+  "Install the advice in `navbar-advice-list'."
   (dolist (pair navbar-advice-list)
     (advice-add (car pair) :around (cdr pair))))
 
 (defun navbar-advices-remove ()
+  "Remove the advice in `navbar-advice-list'."
   (dolist (pair navbar-advice-list)
     (advice-remove (car pair) (cdr pair))))
 
@@ -616,7 +624,7 @@ When `navbar-mode' is disabled, changes take effect on next activation."
   (mapc #'navbar--show-frame (navbar-frame-list)))
 
 (defun navbar-teardown ()
-  "Stop navbar updates and remove all navbar buffers and windows."
+  "Remove all navbar buffers and windows and stop refreshing the navbar."
   (remove-hook 'after-make-frame-functions #'navbar--show-frame)
   (remove-hook 'delete-frame-functions #'navbar--delete-frame)
   (remove-hook 'window-size-change-functions #'navbar-update)

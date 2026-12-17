@@ -1,4 +1,4 @@
-;;; navbar-item.el --- item for navbar.el  -*- lexical-binding: t; -*-
+;;; navbar-item.el --- Items for navbar.el  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2015  papaeye
 
@@ -67,12 +67,14 @@
   :group 'navbar)
 
 (defun navbar-item-time-get ()
+  "Return the clock text with padding and a face, or nil if empty."
   (when (and (stringp display-time-string) (> (length display-time-string) 0))
     (list (substring-no-properties display-time-string)
           :padding navbar-item-padding
           :propertize '(face navbar-item-time))))
 
 (defun navbar-item-time-on ()
+  "Move the clock from the mode line to the navbar."
   (unless (memq #'navbar-item-time-update display-time-hook)
     (setq navbar-item-time--mode-string-position
           (cl-position 'display-time-string global-mode-string))
@@ -82,6 +84,7 @@
   (display-time-update))
 
 (defun navbar-item-time-off ()
+  "Remove the navbar clock hook and restore the mode-line clock."
   (remove-hook 'display-time-hook #'navbar-item-time-update)
   (when (and navbar-item-time--mode-string-position
              (not (memq 'display-time-string global-mode-string)))
@@ -116,23 +119,28 @@
   :group 'navbar)
 
 (defvar navbar-item-mew-biff-function-original nil)
-(defvar navbar-item-mew--installed nil)
+(defvar navbar-item-mew--installed nil
+  "Non-nil when the navbar installed its Mew callback.")
 
 (defun navbar-item-mew-biff-function (n)
+  "Pass N to the original Mew callback and refresh the navbar item."
   (when (functionp navbar-item-mew-biff-function-original)
     (funcall navbar-item-mew-biff-function-original n))
   (navbar-item-mew-update))
 
 (defun navbar-item-mew-get ()
+  "Return the Mew notification text with padding and a face."
   (and (boundp 'mew-biff-string) mew-biff-string
        (list mew-biff-string
 	     :padding-left navbar-item-padding
 	     :propertize '(face navbar-item-mew))))
 
 (defun navbar-item-mew-delete-mode-string ()
+  "Remove the Mew notification from the mode line."
   (setq global-mode-string (remq 'mew-biff-string global-mode-string)))
 
 (defun navbar-item-mew-on ()
+  "Install the Mew callback and hooks used by the navbar."
   (unless navbar-item-mew--installed
     (setq navbar-item-mew-biff-function-original mew-biff-function
           mew-biff-function #'navbar-item-mew-biff-function
@@ -142,6 +150,7 @@
   (add-hook 'mew-imap-sentinel-hook #'navbar-item-mew-update))
 
 (defun navbar-item-mew-off ()
+  "Remove the navbar Mew hooks and restore the previous callback."
   (when navbar-item-mew--installed
     (when (eq mew-biff-function #'navbar-item-mew-biff-function)
       (setq mew-biff-function navbar-item-mew-biff-function-original))
@@ -211,6 +220,7 @@ The following characters are replaced:
   :group 'navbar)
 
 (defun navbar-item-elscreen-screen-command (command)
+  "Return a mouse handler for COMMAND on the clicked screen."
   (lambda (event)
     (interactive "e")
     (let* ((position (event-start event))
@@ -221,6 +231,7 @@ The following characters are replaced:
         (funcall command screen)))))
 
 (defun navbar-item-elscreen-kill-screen-help (window _object pos)
+  "Return help text for the screen tab at POS in WINDOW."
   (let ((screen (navbar-property-at pos 'navbar-item-elscreen-screen window)))
     (when (integerp screen)
       (format "mouse-1: kill screen %d, M-mouse-1: kill screen %d and buffers on it"
@@ -248,6 +259,8 @@ The following characters are replaced:
 	  (propertize " " 'display '(space :width 0))))
 
 (defun navbar-item-elscreen-get (&optional force)
+  "Return the ElScreen tabs, or keep the prior value if unchanged.
+Non-nil FORCE refreshes tabs even when the screens have not changed."
   (cond
    ((not (featurep 'elscreen)) nil)
    ((or (window-minibuffer-p)
@@ -293,7 +306,7 @@ The following characters are replaced:
 (defvar navbar-item-elscreen--restore-tab-update nil)
 
 (defun navbar-item-elscreen-on ()
-  "Move ElScreen's tab updates to navbar if ElScreen is loaded."
+  "Use the navbar to refresh ElScreen tabs when ElScreen is loaded."
   (when (featurep 'elscreen)
     (when (and (boundp 'elscreen-screen-update-hook)
                (memq #'elscreen-tab-update elscreen-screen-update-hook))
@@ -303,7 +316,7 @@ The following characters are replaced:
     (navbar-item-elscreen-update 'force)))
 
 (defun navbar-item-elscreen--after-load (_file)
-  "Set up ElScreen integration once ElScreen loads."
+  "Set up ElScreen integration if ElScreen is loaded."
   (when (featurep 'elscreen)
     (remove-hook 'after-load-functions #'navbar-item-elscreen--after-load)
     (navbar-item-elscreen-on)))

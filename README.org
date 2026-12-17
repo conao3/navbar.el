@@ -109,10 +109,11 @@ items do not install either package.
 
 * Development
 
-Run =make check= for source syntax checks, strict byte compilation and
-the ERT test suite. It uses only Emacs and GNU Make and does not fetch
-packages. To test another locally installed Emacs, clean the bytecode
-first, then set =EMACS=:
+Run =make check= for source syntax and Checkdoc checks, strict byte
+compilation of the package and test helpers, and the ERT test suite.
+It uses only Emacs and GNU Make and does not fetch packages. To test
+another locally installed Emacs, clean the bytecode first, then set
+=EMACS=:
 
 #+begin_src sh
 make clean

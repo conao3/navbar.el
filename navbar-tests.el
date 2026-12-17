@@ -32,7 +32,8 @@
 
 (define-minor-mode navbar-test--mode
   "Test minor mode for navbar hooks."
-  :global t)
+  :global t
+  :group 'navbar)
 
 (navbar-define-item navbar-test--mode-item
   "Exercise combining an existing hook and mode callbacks."
@@ -42,6 +43,7 @@
   :hooks (list (cons 'navbar-test--hook #'ignore)))
 
 (defmacro navbar-test--with-mode (items &rest body)
+  "Enable the navbar with ITEMS while running BODY, then clean up."
   (declare (indent 1) (debug t))
   `(save-window-excursion
      (let ((navbar-item-list ,items)
@@ -54,6 +56,7 @@
          (navbar-mode -1)))))
 
 (defun navbar-test--text ()
+  "Return the selected frame's navbar text without properties."
   (with-current-buffer (window-buffer (navbar--window (selected-frame)))
     (buffer-substring-no-properties (point-min) (point-max))))
 
@@ -113,12 +116,12 @@
 
 (ert-deftest navbar-test-getter-error-preserves-last-value ()
   (let ((navbar-item-alist
-         (list (list 'test :value "last known" :get (lambda () (error "oops")))))
+         (list (list 'test :value "last known" :get (lambda () (error "Oops")))))
         warning)
     (cl-letf (((symbol-function 'display-warning)
                (lambda (_type message &rest _) (setq warning message))))
       (should-not (navbar-item-update 'test))
-      (should (equal warning "Cannot update test: oops"))
+      (should (equal warning "Cannot update test: Oops"))
       (should (equal (navbar-item-value-get 'test) "last known")))))
 
 (ert-deftest navbar-test-item-hooks-and-initializer-see-new-state ()
@@ -238,19 +241,21 @@
 
 (ert-deftest navbar-test-terminal-glue-distributes-spare-columns ()
   (skip-unless (not (display-graphic-p)))
-  (navbar-test--with-mode '("Left" navbar-item-glue "Middle"
-                           navbar-item-glue "Right")
-    (let ((text (navbar-test--text)))
-      (should (string-match-p "Left +Middle +Right" text))
-      (should (= (string-width text) (window-body-width (navbar-get-window)))))
-    (setq navbar-item-list (list (make-string 150 ?A) #'navbar-item-glue "B"))
-    (navbar-sync)
-    (should (equal (navbar-test--text) (concat (make-string 150 ?A) "B")))))
+  ;; Older batch Emacs versions can report a ten-column side window.
+  (navbar-test--with-mode '("L" navbar-item-glue "M" navbar-item-glue "R")
+    (let* ((width (window-body-width (navbar-get-window)))
+           (text (navbar-test--text))
+           (overflow (make-string width ?A)))
+      (should (string-match-p "L +M +R" text))
+      (should (= (string-width text) width))
+      (setq navbar-item-list (list overflow #'navbar-item-glue "B"))
+      (navbar-sync)
+      (should (equal (navbar-test--text) (concat overflow "B"))))))
 
 (ert-deftest navbar-test-initializer-error-rolls-back-mode ()
   (let ((navbar-test--hook nil)
         (navbar-item-list '((:key failing :hooks ((navbar-test--hook . ignore))
-                            :initialize (lambda () (error "init failure"))))))
+                            :initialize (lambda () (error "Initialization failed"))))))
     (should-error (navbar-mode 1))
     (should-not navbar-mode)
     (should-not navbar-test--hook)
