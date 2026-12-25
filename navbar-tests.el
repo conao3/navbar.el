@@ -214,6 +214,29 @@
       (should (eq (window-parameter (navbar-get-window) 'window-side) 'bottom))
       (should (equal (navbar-test--text) "bottom")))))
 
+(ert-deftest navbar-test-reused-side-window-preserves-other-buffer ()
+  (let ((other (generate-new-buffer " *navbar-test replacement*"))
+        window buffer)
+    (unwind-protect
+        (progn
+          (with-current-buffer other (insert "user text"))
+          (navbar-test--with-mode '("bar")
+            (setq window (navbar-get-window)
+                  buffer (window-buffer window))
+            (should (eq window (display-buffer-in-side-window
+                                other '((side . top)))))
+            (navbar-update)
+            (should (equal (with-current-buffer other (buffer-string)) "user text"))
+            (should (memq window (window-list)))
+            (navbar-sync)
+            (should-not (navbar--window (selected-frame)))
+            (navbar-mode -1)
+            (should (eq (window-buffer window) other))
+            (should-not (window-parameter window 'navbar-get-window))
+            (should-not (window-parameter window 'delete-window))
+            (should-not (buffer-live-p buffer))))
+      (kill-buffer other))))
+
 (ert-deftest navbar-test-occupied-edge-is-not-taken-over ()
   (save-window-excursion
     (let ((buffer (generate-new-buffer " *navbar-test other side*")))

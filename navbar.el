@@ -508,11 +508,30 @@ When `navbar-mode' is disabled, changes take effect on next activation."
 
 (defvar navbar--inhibit-window-filter nil)
 
+(defun navbar--owned-window-p (window)
+  "Return non-nil if WINDOW still displays its frame's navbar buffer."
+  (and (window-live-p window)
+       (window-parameter window 'navbar-get-window)
+       (eq (window-buffer window)
+           (frame-parameter (window-frame window) 'navbar--buffer))))
+
+(defun navbar--release-reused-windows (frame)
+  "Clear navbar parameters on side windows reused by other buffers on FRAME."
+  (let ((navbar--inhibit-window-filter t))
+    (dolist (window (window-list frame 'no-minibuf))
+      (when (and (window-parameter window 'navbar-get-window)
+                 (not (navbar--owned-window-p window)))
+        (set-window-parameter window 'navbar-get-window nil)
+        (dolist (pair '((delete-window . ignore) (no-other-window . t)
+                        (no-delete-other-windows . t)))
+          (when (eq (window-parameter window (car pair)) (cdr pair))
+            (set-window-parameter window (car pair) nil)))))))
+
 (defun navbar--window (frame)
   "Find the existing navbar window on FRAME without creating one."
   (when (frame-live-p frame)
     (let ((navbar--inhibit-window-filter t))
-      (cl-find-if (lambda (window) (window-parameter window 'navbar-get-window))
+      (cl-find-if #'navbar--owned-window-p
                   (window-list frame 'no-minibuf)))))
 
 (defun navbar--eligible-frame-p (frame)
@@ -587,7 +606,7 @@ When `navbar-mode' is disabled, changes take effect on next activation."
   (let* ((first (funcall fn window minibuf all-frames))
          (next first))
     (unless navbar--inhibit-window-filter
-      (while (and (window-parameter next 'navbar-get-window)
+      (while (and (navbar--owned-window-p next)
                   (progn
                     (setq next (funcall fn next minibuf all-frames))
                     (not (eq next first))))))
@@ -598,7 +617,7 @@ When `navbar-mode' is disabled, changes take effect on next activation."
   (let ((windows (apply fn args)))
     (if navbar--inhibit-window-filter
         windows
-      (cl-remove-if (lambda (window) (window-parameter window 'navbar-get-window))
+      (cl-remove-if #'navbar--owned-window-p
                     windows))))
 
 (defun navbar-advice-add ()
@@ -632,6 +651,7 @@ When `navbar-mode' is disabled, changes take effect on next activation."
   (font-lock-remove-keywords 'emacs-lisp-mode navbar-font-lock-keywords)
   (navbar-deinitialize)
   (dolist (frame (frame-list))
+    (navbar--release-reused-windows frame)
     (when (or (frame-parameter frame 'navbar--buffer) (navbar--window frame))
       (navbar-kill-buffer-and-window frame))))
 
