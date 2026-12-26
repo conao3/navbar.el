@@ -237,6 +237,21 @@
             (should-not (buffer-live-p buffer))))
       (kill-buffer other))))
 
+(ert-deftest navbar-test-sync-releases-reused-side-window ()
+  (with-temp-buffer
+    (let ((other (current-buffer)))
+      (navbar-test--with-mode '("bar")
+        (let ((window (navbar-get-window)))
+          (should (eq window (display-buffer-in-side-window other '((side . top)))))
+          (set-window-parameter window 'navbar-test-extra 'keep)
+          (navbar-sync)
+          (should navbar-mode)
+          (should (eq (window-buffer window) other))
+          (should (eq (window-parameter window 'navbar-test-extra) 'keep))
+          (dolist (param '(navbar-get-window delete-window no-other-window
+                                             no-delete-other-windows))
+            (should-not (window-parameter window param))))))))
+
 (ert-deftest navbar-test-occupied-edge-is-not-taken-over ()
   (save-window-excursion
     (let ((buffer (generate-new-buffer " *navbar-test other side*")))

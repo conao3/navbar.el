@@ -592,8 +592,10 @@ When `navbar-mode' is disabled, changes take effect on next activation."
 
 (defun navbar--show-frame (frame)
   "Display and update the navbar on FRAME if enabled and eligible."
-  (when (and navbar-mode (navbar-get-window frame))
-    (navbar-update frame)))
+  (when navbar-mode
+    (navbar--release-reused-windows frame)
+    (when (navbar-get-window frame)
+      (navbar-update frame))))
 
 ;;; Advice
 
