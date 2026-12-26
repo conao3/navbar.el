@@ -125,6 +125,9 @@ Default, enable color if run test on CUI.
 ;;  support functions
 ;;
 
+(defvar cort-test--result nil
+  "Cell holding the value of GIVEN while the runner reports a test.")
+
 (defun cort-test-test (test)
   "Actually execute TEST.  TEST expect (METHOD EXPECT GIVEN).
 Evaluate GIVEN to check it match EXPECT.
@@ -134,13 +137,14 @@ If match, return t, otherwise return nil."
         (expect (nth 2 test))
         (given  (nth 3 test)))
     (if (eq method :cort-error)
-        (eval
-         `(condition-case err
-              (eval ,given)
-            (,expect t)))
-      (funcall (intern
-                (substring (symbol-name method) 1))
-               (eval given) (eval expect)))))
+        (eval `(condition-case nil
+                   (progn ,given nil)
+                 (,expect t)))
+      (let ((actual (eval given)))
+        (when cort-test--result
+          (setcar cort-test--result actual))
+        (funcall (intern (substring (symbol-name method) 1))
+                 actual (eval expect))))))
 
 (defun cort-test-testpass (test)
   "Output messages for passed TEST."
@@ -179,7 +183,10 @@ ERR is error message."
             (setq mesmethod (format "< Tested with %s >\n" method))
             (setq mesexpect (format "Expected:\n%s\n" (cort-test-pp expect)))
             (when failp
-              (setq mesreturned (format "Returned:\n%s\n" (cort-test-pp (eval given))))))
+              (let ((actual (if cort-test--result
+                                (car cort-test--result)
+                              (eval given))))
+                (setq mesreturned (format "Returned:\n%s\n" (cort-test-pp actual))))))
           (when method-errorp
             (setq meserror  (format "Unexpected-error: %s\n" (cort-test-pp err)))
             (setq mesexpect (format "Expected-error:   %s\n" (cort-test-pp expect)))))
@@ -239,14 +246,15 @@ error testcase: (:cort-error EXPECTED-ERROR:ROR-TYPE FORM)"
     (princ (format "%s\n" (emacs-version)))
 
     (dolist (test (reverse cort-test-test-cases))
-      (condition-case err
-          (if (cort-test-test test)
-              (cort-test-testpass test)
-            (cort-test-testfail test)
-            (setq failc (1+ failc)))
-        (error
-         (cort-test-testfail test err)
-         (setq errorc (1+ errorc)))))
+      (let ((cort-test--result (list nil)))
+        (condition-case err
+            (if (cort-test-test test)
+                (cort-test-testpass test)
+              (cort-test-testfail test)
+              (setq failc (1+ failc)))
+          (error
+           (cort-test-testfail test err)
+           (setq errorc (1+ errorc))))))
 
     (princ "\n\n")
     (if (or (< 0 failc) (< 0 errorc))

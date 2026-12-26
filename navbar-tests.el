@@ -366,5 +366,90 @@
       (navbar-item-elscreen-off)
       (should (equal elscreen-screen-update-hook '(ignore))))))
 
+(ert-deftest navbar-test-keyless-entries-initialize-independently ()
+  (let ((items '((:get (lambda () "A")) (:get (lambda () "B")))))
+    (navbar-test--with-mode items
+      (should (equal (navbar-test--text) "A|B"))
+      (should (equal (navbar-item-value-get nil) "A"))
+      (should-not (plist-member (car items) :value)))))
+
+(ert-deftest navbar-test-rollback-only-cleans-reached-items ()
+  (let* (seen cleaned
+         (navbar-item-list
+          (list (list :key 'first :deinitialize (lambda () (push 'first cleaned)))
+                (list :key 'second
+                      :initialize (lambda ()
+                                    (setq seen (mapcar #'car navbar-item-alist))
+                                    (error "Partial setup"))
+                      :deinitialize (lambda () (push 'second cleaned)))
+                (list :key 'third :deinitialize (lambda () (push 'third cleaned))))))
+    (should-error (navbar-initialize))
+    (should (equal seen '(first second third)))
+    (should (equal cleaned '(second first)))
+    (should-not navbar-item-alist)))
+
+
+(ert-deftest navbar-test-forced-clock-and-mail-refresh ()
+  (let ((display-time-mode t)
+        (display-time-string "12:00")
+        (navbar-item-alist (list (cons 'navbar-item-time (navbar-item-time))
+                                 (cons 'navbar-item-mew (navbar-item-mew)))))
+    (cl-progv '(mew-init-p mew-biff-string) '(t "Mail")
+      (cl-letf (((symbol-function 'navbar-update) #'ignore))
+        (navbar-item-time-update t)
+        (navbar-item-mew-update t)
+        (should (equal (navbar-item-value-get 'navbar-item-time) (navbar-item-time-get)))
+        (should (equal (navbar-item-value-get 'navbar-item-mew) (navbar-item-mew-get)))))))
+
+(ert-deftest navbar-test-clock-hook-ownership-without-clock-position ()
+  (let ((global-mode-string nil))
+    (cl-letf (((symbol-function 'display-time-update) #'ignore))
+      (dolist (original '(nil (navbar-item-time-update)))
+        (let ((display-time-hook original))
+          (navbar-item-time-on)
+          (should (memq #'navbar-item-time-update display-time-hook))
+          (navbar-item-time-off)
+          (should (equal display-time-hook original)))))))
+
+(ert-deftest navbar-test-property-positions ()
+  (save-window-excursion
+    (let ((window (split-window)))
+      (with-temp-buffer
+        (set-window-buffer window (current-buffer))
+        (insert (propertize "x" 'face 'bold))
+        (should (eq (navbar-property-at 1 'face window) 'bold))
+        (should (eq (navbar-property-at (copy-marker 1) 'face window) 'bold))
+        (should-not (navbar-property-at (make-marker) 'face window))
+        (delete-window window)
+        (should-not (navbar-property-at 1 'face window))))))
+
+(ert-deftest navbar-test-styled-runs-preserve-separators-and-glue ()
+  (let* ((navbar-item-separator (propertize "|" 'face 'italic))
+         (items '((:value "A") (:value "") (:enable nil :value "hidden")
+                  (:value "B") (:value glue) (:value glue) (:value "C"))))
+    (should (equal-including-properties
+             (navbar--serialize items)
+             (list (concat "A" navbar-item-separator "B") 'glue 'glue "C")))))
+
+(load "cort-test" nil t)
+(declare-function cort-test-test "cort-test" (test))
+(declare-function cort-test-run "cort-test" ())
+(defvar cort-test-test-cases)
+(defvar cort-test-debug)
+(defvar navbar-test--counter 0)
+
+(ert-deftest navbar-test-cort-requires-matching-signal ()
+  (should-not (cort-test-test '(sample :cort-error error nil)))
+  (should-not (cort-test-test '(sample :cort-error error 1)))
+  (should (cort-test-test '(sample :cort-error error (error "Expected"))))
+  (should-error (cort-test-test '(sample :cort-error user-error (error "Other")))))
+
+(ert-deftest navbar-test-cort-reports-first-result ()
+  (let ((navbar-test--counter 0)
+        (cort-test-debug t)
+        (cort-test-test-cases '((sample :equal 0 (cl-incf navbar-test--counter)))))
+    (should (string-match-p "Returned:\n1\n" (with-output-to-string (cort-test-run))))
+    (should (= navbar-test--counter 1))))
+
 (provide 'navbar-tests)
 ;;; navbar-tests.el ends here

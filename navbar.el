@@ -122,7 +122,9 @@ It receives two arguments: the list of navbar items and the buffer."
 (defun navbar-property-at (point prop window)
   "Return the text property PROP at POINT in WINDOW's buffer.
 Return nil when POINT is not a buffer position or WINDOW is not live."
-  (when (and (window-live-p window) (integer-or-marker-p point))
+  (when (markerp point)
+    (setq point (marker-position point)))
+  (when (and (window-live-p window) (integerp point))
     (with-current-buffer (window-buffer window)
       (when (<= (point-min) point (point-max))
         (get-text-property point prop)))))
@@ -255,8 +257,11 @@ DOC is a doc string for function ITEM.
 Pass optional non-nil FORCE through to the getter.  Return non-nil if
 the value changed.  A getter can return `unchanged' to keep the previous
 value.  If a getter signals an error, warn and keep its previous value."
-  (let* ((entry (assq key navbar-item-alist))
-         (item (cdr entry))
+  (navbar--update-entry (assq key navbar-item-alist) force))
+
+(defun navbar--update-entry (entry &optional force)
+  "Refresh ENTRY directly, passing non-nil FORCE to its getter."
+  (let* ((item (cdr entry))
          (getter (plist-get item :get)))
     (when getter
       (condition-case err
@@ -268,7 +273,7 @@ value.  If a getter signals an error, warn and keep its previous value."
               t))
         (error
          (display-warning 'navbar
-                          (format "Cannot update %S: %s" key
+                          (format "Cannot update %S: %s" (car entry)
                                   (error-message-string err)))
          nil)))))
 
@@ -321,16 +326,21 @@ they are concatenated with `navbar-item-separator'."
 
 (defun navbar--serialize (item-list)
   "Convert ITEM-LIST to strings and layout markers, skipping hidden items."
-  (let (result)
-    (dolist (item item-list (nreverse result))
-      (when (navbar--item-enabled-p item)
-        (let ((value (navbar--item-serialize item)))
-          (cond
-           ((eq value 'glue) (push value result))
-           ((and (stringp value) (> (length value) 0))
-            (if (stringp (car result))
-                (setcar result (concat (car result) navbar-item-separator value))
-              (push value result)))))))))
+  (let (parts result)
+    (cl-labels ((flush ()
+                  (when parts
+                    (push (mapconcat #'identity (nreverse parts) navbar-item-separator)
+                          result)
+                    (setq parts nil))))
+      (dolist (item item-list)
+        (when (navbar--item-enabled-p item)
+          (let ((value (navbar--item-serialize item)))
+            (cond
+             ((eq value 'glue) (flush) (push value result))
+             ((and (stringp value) (> (length value) 0))
+              (push value parts))))))
+      (flush))
+    (nreverse result)))
 
 (defun navbar--expand-glues (values window)
   "Distribute unused width in WINDOW among the glue markers in VALUES.
@@ -404,7 +414,7 @@ When WINDOW is nil or there is no space left, drop the markers."
   "Rebuild `navbar-item-alist', set up hooks and populate dynamic items."
   (let* ((items (mapcar #'navbar--normalize-item navbar-item-list))
          (navbar--suspend-display t)
-         initialized)
+         reached initialized)
     (navbar-deinitialize)
     (unwind-protect
         (progn
@@ -412,6 +422,7 @@ When WINDOW is nil or there is no space left, drop the markers."
             (push (cons (plist-get item :key) item) navbar-item-alist))
           (setq navbar-item-alist (nreverse navbar-item-alist))
           (dolist (entry navbar-item-alist)
+            (push entry reached)
             (let* ((item (cdr entry))
                    (init (plist-get item :initialize)))
               (dolist (hook (plist-get item :hooks))
@@ -423,9 +434,10 @@ When WINDOW is nil or there is no space left, drop the markers."
                     (push hook navbar--installed-item-hooks))))
               (when (and init (navbar--item-enabled-p item))
                 (funcall init))
-              (navbar-item-update (car entry))))
+              (navbar--update-entry entry)))
           (setq initialized t))
       (unless initialized
+        (setq navbar-item-alist (nreverse reached))
         (navbar-deinitialize)))))
 
 (defun navbar-deinitialize ()

@@ -58,6 +58,9 @@
 ;; time.el; Emacs attached Elisp package
 (require 'time)
 
+(defvar navbar-item-time--installed-hook nil
+  "Non-nil if navbar installed its own clock update hook.")
+
 (defvar navbar-item-time--mode-string-position nil
   "Original position of the time entry removed from `global-mode-string'.")
 
@@ -80,12 +83,15 @@
           (cl-position 'display-time-string global-mode-string))
     (when navbar-item-time--mode-string-position
       (setq global-mode-string (remq 'display-time-string global-mode-string)))
-    (add-hook 'display-time-hook #'navbar-item-time-update))
+    (add-hook 'display-time-hook #'navbar-item-time-update)
+    (setq navbar-item-time--installed-hook t))
   (display-time-update))
 
 (defun navbar-item-time-off ()
   "Remove the navbar clock hook and restore the mode-line clock."
-  (remove-hook 'display-time-hook #'navbar-item-time-update)
+  (when navbar-item-time--installed-hook
+    (remove-hook 'display-time-hook #'navbar-item-time-update)
+    (setq navbar-item-time--installed-hook nil))
   (when (and navbar-item-time--mode-string-position
              (not (memq 'display-time-string global-mode-string)))
     (let ((index (min navbar-item-time--mode-string-position
@@ -101,7 +107,7 @@
 ;;;###autoload (autoload 'navbar-item-time "navbar-item")
 (navbar-define-item navbar-item-time
   "Navbar item for `display-time-mode' support."
-  :get #'navbar-item-time-get
+  :get (lambda (&optional _force) (navbar-item-time-get))
   :mode display-time-mode
   :mode-on #'navbar-item-time-on
   :mode-off #'navbar-item-time-off)
@@ -164,7 +170,7 @@
 (navbar-define-item navbar-item-mew
   "Navbar item for Mew support."
   :enable mew-init-p
-  :get #'navbar-item-mew-get
+  :get (lambda (&optional _force) (navbar-item-mew-get))
   :initialize #'navbar-item-mew-on
   :deinitialize #'navbar-item-mew-off
   :hooks (list (cons 'mew-init-hook #'navbar-item-mew-on)
