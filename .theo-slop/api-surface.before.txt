@@ -1,0 +1,77 @@
+# Package declarations excluding double-hyphen internals, including generated functions
+provide navbar
+provide navbar-item
+command navbar-mode (&optional arg)
+command navbar-sync ()
+defconst navbar-font-lock-keywords
+defconst navbar-version
+defcustom navbar-display-function
+defcustom navbar-item-elscreen-tab-body-format
+defcustom navbar-item-elscreen-tab-truncate
+defcustom navbar-item-list
+defcustom navbar-item-padding
+defcustom navbar-item-separator
+defcustom navbar-lighter
+defcustom navbar-position
+defface navbar
+defface navbar-item
+defface navbar-item-elscreen-tab-previous-screen
+defface navbar-item-mew
+defface navbar-item-time
+defface navbar-item-version
+defgroup navbar
+defmacro navbar-define-item (item doc &rest args)
+defun navbar-advice-add ()
+defun navbar-advice-next-window (fn &optional window minibuf all-frames)
+defun navbar-advice-window-list (fn &rest args)
+defun navbar-advices-remove ()
+defun navbar-custom-set-item-list (sym val)
+defun navbar-deinitialize ()
+defun navbar-delete-side-window (window)
+defun navbar-display (item-list buffer)
+defun navbar-frame-list ()
+defun navbar-get-buffer (&optional frame)
+defun navbar-get-buffer-name (&optional frame)
+defun navbar-get-window (&optional frame)
+defun navbar-initialize ()
+defun navbar-item-elscreen ()
+defun navbar-item-elscreen-get (&optional force)
+defun navbar-item-elscreen-kill-screen-help (window _object pos)
+defun navbar-item-elscreen-off ()
+defun navbar-item-elscreen-on ()
+defun navbar-item-elscreen-screen-command (command)
+defun navbar-item-elscreen-update (&optional force)
+defun navbar-item-enabled-p (key)
+defun navbar-item-glue ()
+defun navbar-item-mew ()
+defun navbar-item-mew-biff-function (n)
+defun navbar-item-mew-delete-mode-string ()
+defun navbar-item-mew-get ()
+defun navbar-item-mew-off ()
+defun navbar-item-mew-on ()
+defun navbar-item-mew-update (&optional force)
+defun navbar-item-time ()
+defun navbar-item-time-get ()
+defun navbar-item-time-off ()
+defun navbar-item-time-on ()
+defun navbar-item-time-update (&optional force)
+defun navbar-item-update (key &optional force)
+defun navbar-item-value-get (key)
+defun navbar-item-version ()
+defun navbar-kill-buffer-and-window (&optional frame)
+defun navbar-property-at (point prop window)
+defun navbar-setup ()
+defun navbar-teardown ()
+defun navbar-update (&optional frame)
+defvar navbar-advice-list
+defvar navbar-base-map
+defvar navbar-display-table
+defvar navbar-item-alist
+defvar navbar-item-elscreen-kill-screen
+defvar navbar-item-elscreen-kill-screen-map
+defvar navbar-item-elscreen-tab-body-map
+defvar navbar-item-mew-biff-function-original
+defvar navbar-mode
+hook navbar-mode-hook
+hook navbar-mode-off-hook
+hook navbar-mode-on-hook

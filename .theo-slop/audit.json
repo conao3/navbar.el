@@ -1,0 +1,103 @@
+{
+  "stage": 1,
+  "scope": [
+    "navbar.el",
+    "navbar-item.el",
+    "navbar-tests.el",
+    "cort-test.el",
+    "scripts/check-lisp.el",
+    "Makefile",
+    "Makefunc.mk",
+    "git-hooks/pre-commit",
+    ".travis.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/actions.lock"
+  ],
+  "notes": "All 21 ERT tests have falsifiable checks. The two side-window reuse tests share setup but check different cleanup stages. No redundant forwarding wrappers or fixed sleeps found. No deletion proposed without independent verification.",
+  "findings": [
+    {
+      "id": 1,
+      "category": "bug",
+      "location": "navbar.el:253-264,403-426",
+      "title": "Duplicate or absent keys route initialization to the first entry",
+      "evidence": "Two plists with only :get share nil as the key. The first getter runs twice and the second never runs. Check both values after initialization."
+    },
+    {
+      "id": 2,
+      "category": "bug",
+      "location": "navbar.el:403-443",
+      "title": "Rollback calls cleanup on untouched items",
+      "evidence": "If the first initializer signals, the entire list already exists. A later item can run :deinitialize without ever running :initialize. Use a counter on the second cleanup."
+    },
+    {
+      "id": 3,
+      "category": "bug",
+      "location": "navbar.el:264, navbar-item.el:69,131",
+      "title": "Forced clock and Mew refreshes lose updates",
+      "evidence": "Generated update functions accept FORCE. Enabled time and Mew getters accept zero arguments, so a forced call warns and keeps stale text."
+    },
+    {
+      "id": 4,
+      "category": "bug",
+      "location": "navbar-item.el:76-88",
+      "title": "Teardown can remove a preexisting clock hook",
+      "evidence": "Prepopulate display-time-hook with navbar-item-time-update. The on function skips installation but the off function unconditionally removes it."
+    },
+    {
+      "id": 5,
+      "category": "bug",
+      "location": "navbar.el:122-128",
+      "title": "Detached markers signal during property lookup",
+      "evidence": "A fresh make-marker passes integer-or-marker-p but fails the numeric bounds check. The documented result for an invalid position is nil."
+    },
+    {
+      "id": 6,
+      "category": "legacy",
+      "location": "Makefunc.mk:1-85",
+      "title": "Unreferenced Make helpers",
+      "evidence": "The active Makefile includes no helper file. The standalone colortest target also calls ECHO_WHOTE instead of ECHO_WHITE. Check external consumers before removal."
+    },
+    {
+      "id": 7,
+      "category": "legacy",
+      "location": "cort-test.el:1-261, Makefile:6",
+      "title": "Unused Cort runner",
+      "evidence": "Lint and compilation still cover Cort. The suite defines only ERT tests and invokes no Cort runner."
+    },
+    {
+      "id": 8,
+      "category": "bug",
+      "location": "cort-test.el:136-143",
+      "title": "Expected-error check accepts successful truthy results",
+      "evidence": "A :cort-error case with GIVEN equal to 1 returns 1 without signaling. The dormant runner counts that as a pass."
+    },
+    {
+      "id": 9,
+      "category": "duplication",
+      "location": "cort-test.el:143,182",
+      "title": "Failure reporting reevaluates the tested form",
+      "evidence": "The comparator evaluates GIVEN and the failure printer evaluates it again. A stateful form can report a different value or repeat a side effect."
+    },
+    {
+      "id": 10,
+      "category": "redundancy",
+      "location": "cort-test.el:193-194",
+      "title": "Redundant backtrace guard",
+      "evidence": "The inner (when mesbacktrace mesbacktrace) returns exactly mesbacktrace. Backtrace formatting also runs when display is disabled."
+    },
+    {
+      "id": 11,
+      "category": "comment",
+      "location": "navbar-item.el:58,186",
+      "title": "Comments repeat library names",
+      "evidence": "The time and format-spec labels repeat the adjacent require or declaration without explaining the dependency."
+    },
+    {
+      "id": 12,
+      "category": "performance",
+      "location": "navbar.el:322-333",
+      "title": "Serialization repeatedly copies the accumulated string",
+      "evidence": "Every adjacent visible string copies the previous run including its text properties. See 10wh.md for the measured stress case."
+    }
+  ]
+}

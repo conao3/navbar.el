@@ -1,0 +1,81 @@
+{
+  "base": "6b73327b41a992f7262cf77c44102c5d97c4c91a",
+  "environment": "Codex Cloud Debian 13 amd64, Emacs 30.1 nox, GNU Make",
+  "command": "make check",
+  "setup": "make clean before each run, excluded from wall time. One warmup.",
+  "runs": [
+    {
+      "wall_s": 2.691823,
+      "ert_s": 1.237526,
+      "exit": 0,
+      "passed": 21,
+      "unexpected": 0
+    },
+    {
+      "wall_s": 2.722586,
+      "ert_s": 1.404004,
+      "exit": 0,
+      "passed": 21,
+      "unexpected": 0
+    },
+    {
+      "wall_s": 2.154922,
+      "ert_s": 1.027831,
+      "exit": 0,
+      "passed": 21,
+      "unexpected": 0
+    },
+    {
+      "wall_s": 3.22867,
+      "ert_s": 1.517717,
+      "exit": 0,
+      "passed": 21,
+      "unexpected": 0
+    },
+    {
+      "wall_s": 3.682609,
+      "ert_s": 1.867576,
+      "exit": 0,
+      "passed": 21,
+      "unexpected": 0
+    },
+    {
+      "wall_s": 2.444201,
+      "ert_s": 1.089465,
+      "exit": 0,
+      "passed": 21,
+      "unexpected": 0
+    },
+    {
+      "wall_s": 2.276352,
+      "ert_s": 1.072851,
+      "exit": 0,
+      "passed": 21,
+      "unexpected": 0
+    },
+    {
+      "wall_s": 2.280325,
+      "ert_s": 1.041854,
+      "exit": 0,
+      "passed": 21,
+      "unexpected": 0
+    },
+    {
+      "wall_s": 2.200187,
+      "ert_s": 0.914242,
+      "exit": 0,
+      "passed": 21,
+      "unexpected": 0
+    },
+    {
+      "wall_s": 1.867001,
+      "ert_s": 0.878406,
+      "exit": 0,
+      "passed": 21,
+      "unexpected": 0
+    }
+  ],
+  "median_wall_s": 2.362263,
+  "observed_flakes": [],
+  "checkdoc_warnings": 0
+}
