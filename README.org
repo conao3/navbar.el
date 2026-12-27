@@ -1,134 +1,75 @@
 #+author: conao3
-
 #+html: <p align="center"><img src="docs/assets/banner.png" alt="navbar.el: Navigation bar for Emacs" width="880"></p>
-
 #+html: <p align="center"><strong>Navigation bar for Emacs</strong></p>
-
 #+html: <p align="center"><a href="https://elispore.conao3.com/?q=repo:conao3/navbar.el"><img src="https://img.shields.io/static/v1?label=elispore&message=navbar.el&color=c96442" alt="Elispore"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/navbar.el" alt="License"></a> <a href="navbar.el"><img src="https://img.shields.io/badge/Emacs-24.4%2B-7F5AB6" alt="Emacs 24.4+"></a> <a href="https://github.com/conao3/navbar.el/stargazers"><img src="https://img.shields.io/github/stars/conao3/navbar.el?style=flat" alt="GitHub stars"></a></p>
-
-#+html: <p align="center"><a href="#installation">Installation</a> | <a href="#usage">Usage</a> | <a href="#license">License</a></p>
-
+#+html: <p align="center"><a href="#installation">Installation</a> | <a href="#usage">Usage</a> | <a href="#customization">Customization</a> | <a href="#license">License</a></p>
 #+html: <h1>navbar.el</h1>
 
-A navigation bar for Emacs, inspired by [[http://getbootstrap.com/][Bootstrap's]] navbar component.
+Emacs status indicators are usually crowded into individual window mode lines, leaving little space for frame-wide navigation or global status items.
+=navbar.el= renders a Bootstrap-inspired navigation bar at the top or bottom of an Emacs frame via =navbar-mode=.
 
-* Overview
-
-navbar.el provides a customizable navigation bar that sits at the top or bottom of your Emacs frame. Like Bootstrap's navbar, it supports various components called "navbar items" that can display dynamic content such as time, buffer information, or workspace tabs.
-
-** Screenshots
-
-Hello World example:
-[[./images/hello_world.png]]
-
-Time display with =navbar-item-time=:
-[[./images/navbarx_time.png]]
-
-ElScreen tabs with =navbar-item-elscreen=:
-[[./images/navbarx_elscreen.png]]
-
-* Requirements
-
-- Emacs 24.4 or later
+[[file:images/hello_world.png]]
 
 * Installation
 
-** From MELPA
+Requires Emacs 24.4+ (originally written by papaeye, maintained by =conao3=).
+=navbar= is distributed from GitHub.
+
+Install with =package-vc-install= (Emacs 29+):
 
 #+begin_src emacs-lisp
-(use-package navbar
-  :ensure t
-  :init (setq navbar-item-list '("Hello, world!"))
-  :config (navbar-mode 1))
+(package-vc-install "https://github.com/conao3/navbar.el")
 #+end_src
 
-** Manual Installation
+Or configure with =leaf= using =:vc=:
 
-Clone this repository and add it to your load path:
+#+begin_src emacs-lisp
+(leaf navbar
+  :vc (:url "https://github.com/conao3/navbar.el")
+  :config
+  (navbar-mode 1))
+#+end_src
+
+Or clone the repository and add it to =load-path=:
 
 #+begin_src emacs-lisp
 (add-to-list 'load-path "/path/to/navbar.el")
 (require 'navbar)
-(setq navbar-item-list '("Hello, world!"))
 (navbar-mode 1)
 #+end_src
 
 * Usage
 
-** Basic Configuration
-
-Define navbar items and enable the mode:
+Configure =navbar-item-list= with plain strings, built-in items (=navbar-item-glue=, =navbar-item-version=, =navbar-item-time=, =navbar-item-elscreen=), or custom items defined with =navbar-define-item=.
+Call =(navbar-sync)= after modifying items to refresh the display.
 
 #+begin_src emacs-lisp
-(setq navbar-item-list '("Hello, world!"))
+(require 'navbar)
+(require 'navbarx-elscreen)
+(require 'navbarx-time)
+
+(setq navbar-item-list
+      '(navbar-item-elscreen
+        navbar-item-glue
+        navbar-item-time))
 (navbar-mode 1)
 #+end_src
 
-** Placement and spacing
+Built-in item examples:
 
-The bar defaults to the top edge. Set =navbar-position= to =bottom= to
-put it below the editing windows. Use =navbar-item-glue= between items
-to fill the remaining width and push the trailing items to the right.
-Multiple glue items share the available space. If the text is too wide,
-the bar drops the extra spacing and truncates the line.
+[[file:images/navbarx_elscreen.png]]
 
-#+begin_src emacs-lisp
-(require 'navbar-item)
-(setq navbar-position 'bottom
-      navbar-item-list '("Workspace" navbar-item-glue navbar-item-version))
-(navbar-mode 1)
-#+end_src
+[[file:images/navbarx_time.png]]
 
-The navbar won't replace another package's side window on the chosen
-edge. Pick the other edge or close the existing side window, then run
-=M-x navbar-sync=. Run =navbar-sync= after changing the position or the
-item list with =setq= while the mode is active. Customize applies these
-changes automatically. Use =M-x customize-group RET navbar RET= for
-more options.
+* Customization
 
-** Dynamic items
-
-An item can be a function returning a property list. A =:get= function
-provides its first value when the item is initialized; a hook can later
-call the item's update function. See =navbar-define-item= for the supported
-properties and callbacks.
-
-The built-in time item uses =display-time-mode=. It moves the clock from
-the mode line to the navbar and restores its mode-line entry on teardown.
-
-#+begin_src emacs-lisp
-(require 'navbar-item)
-(setq navbar-item-list '("Workspace" navbar-item-glue navbar-item-time))
-(display-time-mode 1)
-(navbar-mode 1)
-#+end_src
-
-For ElScreen tabs, start ElScreen, require =navbar-item=, then include
-=navbar-item-elscreen= in =navbar-item-list=. The optional ElScreen and Mew
-items do not install either package.
-
-* Development
-
-Run =make check= for source syntax and Checkdoc checks, strict byte
-compilation of the package and test helpers, and the ERT test suite.
-It uses only Emacs and GNU Make and does not fetch packages. To test
-another locally installed Emacs, clean the bytecode first, then set
-=EMACS=:
-
-#+begin_src sh
-make clean
-make check EMACS=/path/to/emacs
-#+end_src
-
-* Credits
-
-** Original Author
-- papaeye ([[https://github.com/papaeye/emacs-navbar][GitHub]])
-
-** Maintainers
-- Naoya Yamashita ([[https://github.com/conao3][conao3]])
-- ROCKTAKEY ([[https://github.com/ROCKTAKEY][ROCKTAKEY]])
+- =navbar-item-list=: Ordered list of strings and item symbols rendered in the bar.
+- =navbar-item-separator=: String inserted between adjacent items.
+- =navbar-item-padding=: Horizontal padding applied around each item.
+- =navbar-position=: Placement of the bar at the top or bottom of the frame.
+- =navbar-display-function=: Function used to display the navigation bar window.
+- =navbar-lighter=: Mode-line lighter string for =navbar-mode=.
 
 * License
 
-This project is licensed under the GPL-3.0-or-later. See the [[file:LICENSE][LICENSE]] file for details.
+Licensed under the GNU General Public License v3.0. See [[file:LICENSE][LICENSE]] for details.
